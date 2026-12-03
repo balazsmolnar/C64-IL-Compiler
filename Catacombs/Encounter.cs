@@ -122,6 +122,9 @@ static class Encounter
     static uint walk_;       // his walk cycle
     static uint inv_;        // frames left that he cannot be burnt again (he blinks)
     static uint cloak_;      // his cloak: red, blue in front of the red guardian
+    static uint hop_;        // frames left of the hop he makes when he is hurt
+    static uint look_;       // frames left of the guardian's side-eye at a blow that missed it
+    static uint lookX_;      //   which way it looks: a few pixels left (wraps) or right
     static uint phase_;      // Watch, WindUp, Open, Volley
     static uint clock_;      // frames left of it
     static uint side_;       // the claws wound up: 1 from the left, 2 from the right, 3 from overhead
@@ -275,7 +278,14 @@ static class Encounter
         parts_[3] = color;
         parts_[7] = SpriteStage.Multi | ((inv_ & 4) != 0 ? (uint)Colors.White : cloak_);
         parts_[10] = SpriteStage.Mc + Frame.Legs + legs;
-        C64.Sprites.PlaceGroup(0, 3, (ulong)x + Left, PlayerY, parts_, 0);
+        uint y = PlayerY;
+        if (hop_ != 0)
+        {
+            hop_ = hop_ - 1;                    // ouch: up 8 pixels and down again
+            uint h = hop_ > 5 ? 10 - hop_ : hop_;
+            y = y - (h << 1);
+        }
+        C64.Sprites.PlaceGroup(0, 3, (ulong)x + Left, y, parts_, 0);
     }
 
     // The embers fall (sprites 3-5); one that falls on the player burns him.
@@ -332,6 +342,7 @@ static class Encounter
         Hud.SetHealth(player_);
         charge_ = 0;                // the arm is knocked down
         inv_ = 40;
+        hop_ = 10;
         done_ = player_ == 0;
         Shake(2, Colors.Red);
     }
@@ -353,7 +364,11 @@ static class Encounter
         }
         if (px_ - (Middle - Reach) >= Reach + Reach)
         {
-            Audio.Fx(AudioIds.FxDodge);         // not under it: the blow cuts the air
+            // Not under it: the blow cuts the air, and the guardian gives
+            // him a long, narrow look.
+            Audio.Fx(AudioIds.FxDodge);
+            look_ = 60;
+            lookX_ = px_ < Middle ? 252u : 4u;
             return;
         }
 
@@ -640,6 +655,8 @@ static class Encounter
         parts_[28] = 48;                                    // the claws' right half
         px_ = Middle;
         inv_ = 0;
+        hop_ = 0;
+        look_ = 0;
         C64.Screen.SetBorderColor(Colors.Black);
         C64.Screen.SetBackgroundColor(Colors.Black);
 
@@ -705,6 +722,8 @@ static class Encounter
         {
             C64.Screen.WaitForVBlank();
             tick_ = tick_ + 1;
+            if (look_ != 0)
+                look_ = look_ - 1;
             if ((C64.Random() & 3) == 0 && bar_ != 0)       // (still while it dies)
             {
                 C64.Screen.RemapCellColors(1, 3, 2, 2, C64Address.FromLabel("pal_EncTorch"));
@@ -714,7 +733,10 @@ static class Encounter
             {
                 // mid, hot, white-hot, hot: the fire breathes
                 uint step = (tick_ >> 3) & 3;
-                Pair(0, (Colors)C64.GetMemory(eyeRamp_, step == 0 ? 1u : step == 3 ? 2u : step), EyeX, EyeY);
+                if (look_ != 0)
+                    Pair(1, (Colors)C64.GetMemory(eyeRamp_, 2), EyeX + lookX_, EyeY + 1);
+                else
+                    Pair(0, (Colors)C64.GetMemory(eyeRamp_, step == 0 ? 1u : step == 3 ? 2u : step), EyeX, EyeY);
                 if (tick_ > 247)                       // a blink, every five seconds
                     Hide();
             }
@@ -811,8 +833,33 @@ static class Encounter
             Pair(CritText, (i & 4) == 0 ? Colors.White : Colors.Yellow, 160, 70 - i);
             Idle(1);
         }
-        Hide();
+        // ...and it sees stars: three circle its head (sprites 3-5, free
+        // in an opening, at double size), its eyes rolling.
+        C64.Sprites.ExpandXMask = 0x38;
+        C64.Sprites.ExpandYMask = 0x38;
+        for (uint i = 0; i < 64; i++)
+        {
+            for (uint n = 0; n < 3; n++)
+            {
+                uint o = 12 + (n << 2);
+                uint k = (i + n * 5 + n) & 15;
+                parts_[o + 2] = SpriteStage.Hi + Frame.Spark;
+                parts_[o + 3] = ((i + n) & 4) == 0 ? (uint)Colors.White : (uint)Colors.Yellow;
+                C64.Sprites.PlaceGroup(3 + n, 1, StarX[k], StarY[k], parts_, o);
+            }
+            Show(0xC7, 0x38);
+            if ((i & 3) == 0)
+                Pair(0, (Colors)C64.GetMemory(eyeRamp_, 1), EyeX + ((i & 8) == 0 ? 2u : 254u), EyeY + ((i & 4) == 0 ? 0u : 2u));
+            Idle(1);
+        }
+        Show(0xC7, 0);
+        C64.Sprites.ExpandXMask = 0;
+        C64.Sprites.ExpandYMask = 0;
     }
+
+    // The stars' way round the skull: an ellipse, 16 points.
+    static readonly uint[] StarX = { 204, 201, 191, 177, 160, 143, 129, 119, 116, 119, 129, 143, 160, 177, 191, 201 };
+    static readonly uint[] StarY = { 56, 59, 62, 64, 65, 64, 62, 59, 56, 53, 50, 48, 47, 48, 50, 53 };
 
     // The player's blade lands: stroke, flash, recoil, the bar drains; at
     // no health left the guardian dies.

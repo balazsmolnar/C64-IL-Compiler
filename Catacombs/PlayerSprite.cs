@@ -29,6 +29,7 @@ static class PlayerSprite
     static uint xLow_;      // low byte of the last x: enough to see a step
     static uint hurt_;      // frames left of the white hurt flash
     static uint strike_;    // frames since the strike began
+    static uint idle_;      // animation frames (two video frames each) he has stood still
 
     public static void Init(ulong x, ulong y)
     {
@@ -61,6 +62,7 @@ static class PlayerSprite
         // (anything bigger is arriving through a door: keep facing)
 
         xLow_ = (uint)x;
+        idle_ = 0;
         SpriteStage.X[0] = x;
         SpriteStage.Y[0] = ny;
         still_ = 0;
@@ -82,6 +84,7 @@ static class PlayerSprite
     {
         pose_ = Striking;
         strike_ = 0;
+        idle_ = 0;
     }
 
     // Slain, until he is next placed.
@@ -128,7 +131,17 @@ static class PlayerSprite
 
         uint top = facing_;
         uint cycle = Frame.Legs;
-        if (pose_ == Striking)
+        if (still_ == 3 && idle_ != 255)
+            idle_ = idle_ + 1;
+        if (idle_ > 150 && pose_ == Walking)
+        {
+            // Left standing for six seconds he turns to look at the player,
+            // and after three more taps his foot.
+            top = Down;
+            if (idle_ > 225)
+                legs = (tick_ >> 3) & 1;
+        }
+        else if (pose_ == Striking)
         {
             top = Frame.TopRaise;
             if (strike_ > 3)

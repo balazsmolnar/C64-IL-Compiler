@@ -14,9 +14,8 @@ using C64Lib;
 // Hi-res sprite frames, in two sheets (the first is the last that fits in
 // the 64 frames that cost no memory). Enc: 0 eye, 1 eye narrowed, 2-3 the
 // player's blade stroke, 4-5 the guardian's claws, 6 "CRIT!", 7 a spark.
-// EncArm: 0 the player's gauntlet and forearm, 1-2 the sword and the axe it
-// holds, 3-4 the claws mirrored, 5-7 the key that steps out of a blow's way
-// with an arrow (D right, A left, S back).
+// EncArm: 0-1 the sword and the axe the player holds up, 2-3 the claws
+// mirrored, 4-5 an ember the guardian spits.
 [assembly: RawSprites(Order = 20, Resource = "enc_sprites.spr", Label = "Enc")]
 [assembly: RawSprites(Order = 21, Resource = "enc_arm.spr", Label = "EncArm")]
 
@@ -46,35 +45,40 @@ namespace Catacombs;
 // status panel below belongs to the HUD). Program.Combat calls Fight and
 // gets the player's remaining health back.
 //
-// A duel in real time, decided by the player's timing and nothing else:
+// A duel in real time. The player stands below the guardian, seen from
+// behind, and moves left and right (A, D):
 //
-//   The blade   Hold SPACE and the weapon arm rises; let go and it strikes.
-//               Let go too early and the guardian turns the blow aside. Let
-//               go in the few frames the steel flashes white (a ping sounds)
-//               and the blow lands, lightly: the guardian is on its guard.
-//               Hold on too long and the arm sinks.
-//   The claws   The guardian strikes when it chooses: it growls, its eyes
-//               narrow and heat up from dim to white, and its claws rise
-//               where they will come from. Step away from them -- D from
-//               claws on the left, A from claws on the right, S back from
-//               claws overhead -- but not too soon: a step lasts a third of
-//               a second, and after one the player stands flat-footed (the
-//               weapon arm dark) for as long again. The screen says all of
-//               this: the key to press is shown with an arrow on the side
-//               to step to, grey while it is too soon and flashing from the
-//               moment a step will carry the player clear.
-//   The opening A guardian that missed reels, its eyes guttering: now ANY
-//               blow lands with the weapon's whole weight, and one let go on
-//               the flash is a critical hit for twice that.
+//   The blade   Hold SPACE and the weapon rises over his head (meanwhile he
+//               moves at half speed); let go and he strikes. Only a blow
+//               from right under the skull reaches it: from anywhere else
+//               it cuts the air. Let go too early and the guardian turns
+//               the blow aside. Let go in the few frames the steel flashes
+//               white (a ping sounds) and the blow lands, lightly: the
+//               guardian is on its guard. Hold on too long and the arm
+//               sinks.
+//   The embers  The guardian spits embers from its eyes, a few at a time,
+//               and they burn the player where they fall on him. The first
+//               guardian only lets them drop; the others aim at him, and
+//               the last two also throw pairs that cross right under the
+//               skull, where the player has to stand to strike.
+//   The claws   It growls, its eyes narrow and heat up from dim to white,
+//               and its claws rise on the side they will sweep: most of
+//               the floor on that side (from the third guardian on also
+//               the middle, from overhead; the last one feints). Be out of
+//               their way when they come down.
+//   The opening A guardian whose claws missed reels, its eyes guttering:
+//               now ANY blow from under it lands with the weapon's whole
+//               weight, and one let go on the flash is a critical hit for
+//               twice that.
 //
-// The four guardians strike faster and harder in turn; from the third on
-// they also strike from overhead, and the last one feints. All of them
-// speed up when nearly dead.
+// The four guardians strike faster and harder in turn; all of them speed up
+// when nearly dead.
 //
-// Sprites: 0-1 the player's weapon arm; 2-3 and 4-5 the guardian's claws
-// and the key prompt (whichever pair the claws are not using), and the
-// spark of a parried blow; 6-7 its burning eyes, which for a moment at a
-// time become the player's blade stroke or "CRIT!".
+// Sprites: 0 the weapon he holds up, 1-2 the player himself (the multicolour
+// top and legs he walks the maze with, seen from behind); 3-5 the embers,
+// or 3-4 the claws (at double size) and 5 the spark of a parried blow; 6-7
+// the guardian's burning eyes, which for a moment at a time become the
+// player's blade stroke or "CRIT!".
 //
 // Written for size: this compiler spends some 30 bytes on a method's entry
 // and exit and 6 on each read of a parameter or local (4 for a static
@@ -85,21 +89,22 @@ static class Encounter
     const uint EyeX = 149, EyeGap = 46, EyeY = 117;
     // frames (see the sheets above)
     const uint Stroke = 2, Claws = 4, CritText = 6, Spark = 7;
-    const uint ClawsMirrored = 3;       // in EncArm; the hand is 0, + weapon_ = what it holds
-    const uint KeyPrompt = 4;           // in EncArm, + side_: D, A, S
-    const uint StepNow = 16;            // a step from this many frames before the blow on is in time
+    const uint ClawsMirrored = 2, Ember = 4;    // in EncArm (0-1: the sword, the axe)
 
     // The blade: how long SPACE has been held, in frames.
     const uint Feeble = 12;                  // let go before this: no blow at all
     const uint GlintLo = 26, GlintHi = 33;   // the flash: let go now
     const uint Spent = 44;                   // the arm sinks back
-    const uint ArmX = 36, ArmY = 150;        // the weapon arm at rest: sprite x - 256, sprite y
 
-    // A step aside: StepFrames from the key press until the next one may
-    // start; the player is out of the way while more than StepOver remain.
-    const uint StepFrames = 32, StepOver = 16;
+    // Across, everything is placed by its middle, x 0-255: 128 is right
+    // under the skull (bitmap x 160); a sprite's x is this + Left.
+    const uint Left = 44;
+    const uint Middle = 128, Reach = 14;     // a blow lands from within Reach of Middle
+    const uint MinX = 24, MaxX = 232;        // the player's way, between the torches
+    const uint PlayerY = 158;                // sprite y of his top half (his feet at the name plate)
+    const uint EyeL = 105, EyeR = 151, EyeTop = 127;    // the eyes' middles: where embers start
 
-    const uint Watch = 0, WindUp = 1, Open = 2;     // what the guardian is doing
+    const uint Watch = 0, WindUp = 1, Open = 2, Volley = 3;     // what the guardian is doing
 
     static uint kind_;       // which guardian: 0-3
     static uint bar_;        // hit points the bar shows
@@ -112,19 +117,27 @@ static class Encounter
     static uint player_;     // the player's
     static uint power_;      // damage of a blow on the flash; a blow into an opening does twice that
     static uint weapon_;     // 0 fist, 1 sword, 2 axe
-    static uint arm_;        // the weapon arm's sprites: 3, or 2 with nothing in the hand
     static uint charge_;     // frames SPACE has been held
-    static uint step_;       // frames left of the step aside (and its recovery)
-    static uint stepDir_;    // where to: 1 right, 2 left, 3 back -- the claws' side_ it avoids
-    static uint lastKeys_;
-    static uint phase_;      // Watch, WindUp, Open
+    static uint px_;         // where the player stands
+    static uint walk_;       // his walk cycle
+    static uint inv_;        // frames left that he cannot be burnt again (he blinks)
+    static uint cloak_;      // his cloak: red, blue in front of the red guardian
+    static uint phase_;      // Watch, WindUp, Open, Volley
     static uint clock_;      // frames left of it
-    static uint side_;       // the blow being wound up: 1 from the left, 2 from the right, 3 from overhead
-    static bool feint_;      // ...and it will change sides at the last moment
+    static uint side_;       // the claws wound up: 1 from the left, 2 from the right, 3 from overhead
+    static bool feint_;      // ...and they will change sides at the last moment
+    static uint shots_;      // embers left to spit in this volley
+    static bool eye_;        // which eye spits next
     static bool done_;
-    static uint[] parts_;    // Sprites.PlaceGroup data: the weapon arm (0-7), a pair of claws (8-15)
+    static uint[] bx_, by_;  // the embers (3): where, by their middles; by_ 0 = none
+    static uint[] bdx_, bdy_;    //   and how fast, per frame (bdx_ 255 = one pixel left)
+    // Sprites.PlaceGroup data: the weapon, his top and legs (0-11); the
+    // embers (12-23, one sprite each; the last one's is also the spark's);
+    // the claws (24-31)
+    static uint[] parts_;
 #if SCENE
     static uint bot_;
+    static bool dodge_;
 #endif
 
     // Returns the player's health after the fight: 0 = the player died, the
@@ -147,30 +160,40 @@ static class Encounter
 
     // ---- the duel ----
 
-    // What the player is pressing: 1 D (step right), 2 A (left), 3 S (back),
-    // plus 8 for SPACE.
+    // What the player is pressing: 1 D (right), 2 A (left), plus 8 for SPACE.
     static uint Input()
     {
         uint k = 0;
 #if SCENE
         // Scene builds fight by themselves (no keypresses): a fair player,
-        // who lets go too early one time in four and misses one step in
-        // four.
+        // who lets go too early one time in four, misses one sweep of the
+        // claws in four and sidesteps the embers about him.
+#if !SCENE_ENCLOSE
         if (charge_ < bot_)
             k = 8;
         else
             bot_ = (C64.Random() & 3) == 0 ? 18u : GlintLo + 2;
-#if !SCENE_ENCLOSE
-        if (phase_ == WindUp && clock_ == 9 && (C64.Random() & 3) != 0)
-            k = k | side_;
 #endif
+        uint goal = Middle;
+#if !SCENE_ENCLOSE
+        if (phase_ == WindUp && clock_ < 14 && dodge_)
+            goal = side_ == 1 ? 200u : side_ == 2 ? 56u : px_ < Middle ? 60u : 196u;
+        for (uint i = 0; i < 3; i++)
+        {
+            uint y = by_[i];
+            if (y != 0 && y < 180 && bx_[i] - px_ + 12 < 24)
+                goal = bx_[i] < px_ ? px_ + 24 : px_ - 24;
+        }
+#endif
+        if (px_ + 2 < goal)
+            k = k | 1;
+        if (px_ > goal + 2)
+            k = k | 2;
 #else
         if (C64.IsKeyPressed(Keys.D))
             k = 1;
         if (C64.IsKeyPressed(Keys.A))
-            k = 2;
-        if (C64.IsKeyPressed(Keys.S))
-            k = 3;
+            k = k | 2;
         if (C64.IsKeyPressed(Keys.Space))
             k = k | 8;
 #endif
@@ -181,7 +204,6 @@ static class Encounter
     // compiler's loops have one exit.)
     static void Duel()
     {
-        lastKeys_ = 3;      // a key still held from walking in is not a step
         done_ = false;
         phase_ = Watch;
         clock_ = 70;
@@ -189,20 +211,6 @@ static class Encounter
         {
             Idle(1);
             uint keys = Input();
-
-            // a step aside: on a fresh key press, once the last one is over
-            uint dir = keys & 3;
-            if (step_ != 0)
-            {
-                step_ = step_ - 1;
-            }
-            else if (dir != 0 && (lastKeys_ & 3) == 0)
-            {
-                stepDir_ = dir;
-                step_ = StepFrames;
-                Audio.Fx(AudioIds.FxDodge);
-            }
-            lastKeys_ = keys;
 
             // the blade
             if (keys >= 8)
@@ -217,44 +225,96 @@ static class Encounter
             {
                 Strike();
             }
-            Arm();
 
             if (!done_)
-                Guardian();
+            {
+                Player(keys);
+                Embers();
+                if (!done_)
+                    Guardian();
+            }
         }
     }
 
-    // The weapon arm (sprites 0-1): it rises with the charge and leans with
-    // a step aside; the steel is dull, then bright, then flashes white for
-    // the frames that count, then is spent.
-    static void Arm()
+    // The player (sprites 0-2): he walks with A and D, slower with the
+    // weapon raised. The weapon rises with the charge; its steel is dull,
+    // then bright, then flashes white for the frames that count, then is
+    // spent and shakes.
+    static void Player(uint keys)
     {
+        uint x = px_;
+        uint speed = charge_ != 0 ? 1u : 2u;
+        if ((keys & 1) != 0 && x < MaxX)
+            x = x + speed;
+        if ((keys & 2) != 0 && x > MinX)
+            x = x - speed;
+        uint legs = 1;                          // standing
+        if (x != px_)
+        {
+            walk_ = walk_ + 1;
+            legs = (walk_ >> 2) & 3;            // contact, passing, contact, passing
+        }
+        px_ = x;
+        if (inv_ != 0)
+            inv_ = inv_ - 1;
+
         uint c = charge_;
         uint color = (uint)Colors.Grey2;
         if (c >= Feeble)
             color = (uint)Colors.Grey3;
         if (c >= GlintLo)
             color = (c & 2) == 0 ? (uint)Colors.White : (uint)Colors.Yellow;
+        uint shake = 0;
         if (c > GlintHi)
-            color = (uint)Colors.Orange;
-        if (step_ != 0 && step_ <= StepOver && c < GlintLo)
-            color = (uint)Colors.Grey1;         // flat-footed: no step yet
-        parts_[3] = color;
-        parts_[7] = color;
-        uint x = ArmX;
-        uint y = ArmY - c;
-        if (c > GlintHi)
-            x = x + (c & 2);            // held too long: the arm shakes
-        if (step_ > StepOver)
         {
-            if (stepDir_ == 1)
-                x = x + 12;
-            if (stepDir_ == 2)
-                x = x - 8;
-            if (stepDir_ == 3)
-                y = y + 14;
+            color = (uint)Colors.Orange;
+            shake = c & 2;                      // held too long: the arm shakes
         }
-        C64.Sprites.PlaceGroup(0, 2, 256UL + x, y, parts_, 0);
+        parts_[0] = 8 + shake;
+        parts_[1] = 241 - (c >> 1);             // over his head (dy wraps), rising
+        parts_[3] = color;
+        parts_[7] = SpriteStage.Multi | ((inv_ & 4) != 0 ? (uint)Colors.White : cloak_);
+        parts_[10] = SpriteStage.Mc + Frame.Legs + legs;
+        C64.Sprites.PlaceGroup(0, 3, (ulong)x + Left, PlayerY, parts_, 0);
+    }
+
+    // The embers fall (sprites 3-5); one that falls on the player burns him.
+    static void Embers()
+    {
+        uint frame = (uint)C64Address.FromLabel("frm_EncArm") + Ember + ((tick_ >> 2) & 1);
+        uint on = 0;
+        uint bit = 8;
+        for (uint i = 0; i < 3; i++)
+        {
+            uint y = by_[i];
+            if (y != 0)
+            {
+                y = y + bdy_[i];
+                uint x = bx_[i] + bdx_[i];
+                bx_[i] = x;
+                if (y > 204 || x - 8 > 240)
+                {
+                    y = 0;                      // gone into the floor or the dark
+                }
+                else if (inv_ == 0 && y > 161 && y < 197 && x - px_ + 8 < 16)
+                {
+                    y = 0;
+                    Hurt(3 + kind_);
+                }
+                else
+                {
+                    uint o = 12 + (i << 2);
+                    parts_[o + 2] = frame;
+                    parts_[o + 3] = (tick_ & 2) == 0 ? (uint)Colors.White : C64.GetMemory(eyeRamp_, 2);
+                    C64.Sprites.PlaceGroup(3 + i, 1, (ulong)x + Left, y - 12, parts_, o);
+                    on = on | bit;
+                }
+                by_[i] = y;
+            }
+            bit = bit << 1;
+        }
+        if (phase_ != WindUp)
+            Show(0xC7, on);
     }
 
     // Shows / hides sprites: those in `keep` stay as they are, those in `on`
@@ -264,7 +324,19 @@ static class Encounter
         C64.Sprites.VisibleMask = (C64.Sprites.VisibleMask & keep) | on;
     }
 
-    // SPACE was let go with the arm raised.
+    // The player is burnt or clawed: he flashes, the dark flashes red.
+    static void Hurt(uint damage)
+    {
+        Audio.Fx(AudioIds.FxHurt);
+        player_ = player_ <= damage ? 0 : player_ - damage;
+        Hud.SetHealth(player_);
+        charge_ = 0;                // the arm is knocked down
+        inv_ = 40;
+        done_ = player_ == 0;
+        Shake(2, Colors.Red);
+    }
+
+    // SPACE was let go with the weapon raised.
     static void Strike()
     {
         uint c = charge_;
@@ -273,24 +345,29 @@ static class Encounter
             return;
         bool keen = c >= GlintLo && c <= GlintHi;
 
-        // the arm flies at the skull
+        // the weapon flies up at the skull
         for (uint i = 1; i < 4; i++)
         {
-            C64.Sprites.PlaceGroup(0, 2, 292UL - i * 30, ArmY - c + i * 6, parts_, 0);
+            C64.Sprites.PlaceGroup(0, 1, (ulong)px_ + Left, PlayerY - (i << 4), parts_, 0);
             Idle(1);
         }
-        Show(0xFC, 0);
+        if (px_ - (Middle - Reach) >= Reach + Reach)
+        {
+            Audio.Fx(AudioIds.FxDodge);         // not under it: the blow cuts the air
+            return;
+        }
 
         if (phase_ != Open && !keen)
         {
             // Turned aside: a spark off the bone, and nothing else.
             Audio.Fx(AudioIds.FxClang);
-            parts_[10] = (uint)C64Address.FromLabel("frm_Enc") + Spark;
-            parts_[11] = (uint)Colors.Yellow;
-            C64.Sprites.PlaceGroup(2, 1, 160, 109, parts_, 8);
-            Show(0xFF, 4);
+            by_[2] = 0;                         // (the spark takes the last ember's sprite)
+            parts_[22] = (uint)C64Address.FromLabel("frm_Enc") + Spark;
+            parts_[23] = (uint)Colors.Yellow;
+            C64.Sprites.PlaceGroup(5, 1, 160, 109, parts_, 20);
+            Show(0xFF, 0x20);
             Shake(6, Colors.Black);
-            Show(0xFB, 0);
+            Show(0xDF, 0);
         }
         else
         {
@@ -315,15 +392,13 @@ static class Encounter
             {
                 Audio.MonsterDied();
                 done_ = true;
-                Show(0xC0, 0);          // only the eyes are left, to fall
+                Show(0xC7, 0);          // the embers go; the eyes are left, to fall
             }
             Struck(hp_);
             if (keen && hp_ != 0)
                 Crit();
-            eyes_ = phase_ != WindUp;   // (a blow it is winding up still comes)
+            eyes_ = phase_ != WindUp;   // (claws it is winding up still come)
         }
-        if (hp_ != 0)
-            Show(0xFF, arm_);
     }
 
     // The guardian's turn of the frame.
@@ -333,36 +408,15 @@ static class Encounter
         if (phase_ == WindUp)
         {
             if (feint_ && clock_ == 15)
-            {
                 side_ = 3 - side_;      // the other claw after all
-                Show(0xC3, 0);
-            }
             // The eyes narrow and heat up, the claws rise: dim at first,
-            // yellow for frames 15-8 (from here on the side is certain, and
-            // a step aside lasts long enough), white for the last eight.
+            // yellow for frames 15-8 (from here on the side is certain),
+            // white for the last eight.
             uint heat = clock_ >> 3;
             heat = heat > 3 ? 0u : 3 - heat;
             uint color = C64.GetMemory(eyeRamp_, heat);
             Pair(1, (Colors)color, EyeX, EyeY);
             Claw(color, 0, 46 - (heat << 2));
-            // The key to press, on the side to step to (below, for a step
-            // back): grey while a step would be over too soon, flashing
-            // once it will not.
-            color = (uint)Colors.Grey1;
-            if (clock_ < StepNow)
-                color = (clock_ & 2) == 0 ? (uint)Colors.White : (uint)Colors.LightGreen;
-            parts_[10] = (uint)C64Address.FromLabel("frm_EncArm") + KeyPrompt + side_;
-            parts_[11] = color;
-            if (side_ == 2)
-            {
-                C64.Sprites.PlaceGroup(2, 1, 68, 112, parts_, 8);
-                Show(0xFF, 0x04);
-            }
-            else
-            {
-                C64.Sprites.PlaceGroup(4, 1, side_ == 1 ? 244u : 160u, side_ == 1 ? 112u : 150u, parts_, 8);
-                Show(0xFF, 0x10);
-            }
             if (clock_ == 0)
                 Lunge();
         }
@@ -379,26 +433,105 @@ static class Encounter
             if (clock_ == 0)
                 Rest();
         }
+        else if (phase_ == Volley)
+        {
+            if (clock_ == 0)
+            {
+                clock_ = 1;
+                if (shots_ != 0)
+                {
+                    Spit();
+                    shots_ = shots_ - 1;
+                    clock_ = 22 - (kind_ << 1) - kind_;     // 22, 19, 16, 13 frames apart
+                }
+                else if ((by_[0] | by_[1] | by_[2]) == 0)
+                {
+                    Rest();                     // the last of them has burnt out
+                }
+            }
+        }
         else if (clock_ == 0)
         {
-            // It makes up its mind: which claw (from the third guardian on
-            // sometimes both, and the last one sometimes changes sides).
+            // It makes up its mind: embers, or the claws (which, from the
+            // third guardian on sometimes from overhead, and the last one
+            // sometimes changes sides).
             uint r = C64.Random();
-            side_ = (r & 1) + 1;
-            feint_ = kind_ == 3 && (r & 8) != 0;
-            if (kind_ >= 2 && (r & 6) == 0)
+            if ((r & 16) == 0)
             {
-                side_ = 3;
-                feint_ = false;
+                phase_ = Volley;
+                shots_ = 3 + (r & 1) + (kind_ >> 1);
+                clock_ = 1;
             }
-            phase_ = WindUp;
-            eyes_ = false;
-            clock_ = 36 - (kind_ << 2) - kind_;     // 36, 31, 26, 21 frames of warning
-            Audio.Fx(AudioIds.FxGrowl);
+            else
+            {
+                side_ = (r & 1) + 1;
+                feint_ = kind_ == 3 && (r & 8) != 0;
+                if (kind_ >= 2 && (r & 6) == 0)
+                {
+                    side_ = 3;
+                    feint_ = false;
+                }
+                phase_ = WindUp;
+                eyes_ = false;
+                clock_ = 36 - (kind_ << 2) - kind_;     // 36, 31, 26, 21 frames of warning
+                Expand(true);
+                Audio.Fx(AudioIds.FxGrowl);
+#if SCENE
+                dodge_ = (r & 0x60) != 0;
+#endif
+            }
         }
     }
 
-    // Back to watching, for a while it does not tell: shorter for the later
+    // One ember of a volley, from one eye and then the other (the eyes
+    // flare as it leaves): from the first guardian drifting a pixel a frame
+    // his way (so the middle is not safe either); aimed at
+    // the player from the others, the last one's faster; and from the
+    // third on every other shot is a pair, one from each eye, that cross
+    // under the skull at his height.
+    static void Spit()
+    {
+        eye_ = !eye_;
+        uint x = eye_ ? EyeR : EyeL;
+        Pair(1, Colors.White, EyeX, EyeY);
+        if (kind_ == 0)
+        {
+            Shot(x, px_ < x ? 255u : 1u, 2);
+        }
+        else if (kind_ >= 2 && (shots_ & 1) == 0)
+        {
+            Shot(EyeL, 1, 2);
+            Shot(EyeR, 255, 2);
+        }
+        else
+        {
+            // across: the distance over the frames it takes to reach his
+            // chest (26 at 2 pixels a frame, 18 at 3)
+            uint d = px_ - x;
+            bool back = d >= 128;
+            if (back)
+                d = 0 - d;
+            d = kind_ == 3 ? d >> 4 : (d >> 5) + (d >> 7);
+            if (back)
+                d = 0 - d;
+            Shot(x, d, kind_ == 3 ? 3u : 2u);
+        }
+    }
+
+    // A new ember, in the first free place (all three taken: the last one
+    // goes and this takes its place).
+    static void Shot(uint x, uint dx, uint dy)
+    {
+        uint i = 0;
+        while (i < 2 && by_[i] != 0)
+            i = i + 1;
+        bx_[i] = x;
+        by_[i] = EyeTop;
+        bdx_[i] = dx;
+        bdy_[i] = dy;
+    }
+
+    // Back to watching, for a while it does nothing: shorter for the later
     // guardians, and half as long once it is nearly dead.
     static void Rest()
     {
@@ -410,72 +543,72 @@ static class Encounter
         clock_ = t;
     }
 
-    // The claws of the blow side_: sprites 2-3 from the left or 4-5 from
-    // the right, x pixels in from the viewport's edge; from overhead sprites
-    // 2-3 above the skull, and x is how far down they have come.
+    // Sprites 3 and 4 at double size (the claws) or not (embers, the spark).
+    static void Expand(bool on)
+    {
+        C64.Sprites.Sprite3.ExpandX = on;
+        C64.Sprites.Sprite3.ExpandY = on;
+        C64.Sprites.Sprite4.ExpandX = on;
+        C64.Sprites.Sprite4.ExpandY = on;
+    }
+
+    // The claws of the blow side_ (sprites 3-4): from the left or the right,
+    // x pixels in from the viewport's edge; from overhead above the skull,
+    // and x is how far down they have come.
     static void Claw(uint color, uint x, uint y)
     {
         uint frame = (uint)C64Address.FromLabel("frm_Enc") + Claws;
-        uint mirrored = (uint)C64Address.FromLabel("frm_EncArm") + ClawsMirrored;
-        parts_[11] = color;
-        parts_[15] = color;
-        if (side_ != 2)
+        if (side_ == 2)
         {
-            parts_[10] = frame;
-            parts_[14] = frame + 1;
-            if (side_ == 3)
-                C64.Sprites.PlaceGroup(2, 2, 136, y + (x >> 1), parts_, 8);
-            else
-                C64.Sprites.PlaceGroup(2, 2, 24 + x, y, parts_, 8);
-            Show(0xFF, 0x0C);
+            frame = (uint)C64Address.FromLabel("frm_EncArm") + ClawsMirrored;
+            x = 248 - x;
+        }
+        else if (side_ == 3)
+        {
+            y = y + (x >> 1);
+            x = 136;
         }
         else
         {
-            parts_[10] = mirrored;
-            parts_[14] = mirrored + 1;
-            C64.Sprites.PlaceGroup(4, 2, 248 - x, y, parts_, 8);
-            Show(0xFF, 0x30);
+            x = 24 + x;
         }
+        parts_[26] = frame;
+        parts_[27] = color;
+        parts_[30] = frame + 1;
+        parts_[31] = color;
+        C64.Sprites.PlaceGroup(3, 2, x, y, parts_, 24);
+        Show(0xE7, 0x18);
     }
 
-    // The claws come down. If the player is out of their way they rake the
-    // air and the guardian is left open; if not, they connect.
+    // The claws come down and sweep the floor on their side: most of it,
+    // or for a blow from overhead the middle. If the player is out of their
+    // way they rake the air and the guardian is left open; if not, they
+    // connect.
     static void Lunge()
     {
-        bool hit = step_ <= StepOver || stepDir_ != side_;
-        Show(0xC3, 0);          // the key prompt goes
-        if (hit)
-            Audio.Fx(AudioIds.FxHurt);
+        bool hit;
+        if (side_ == 1)
+            hit = px_ < 152;
+        else if (side_ == 2)
+            hit = px_ > 104;
+        else
+            hit = px_ - 84 < 88;
         for (uint i = 0; i < 6; i++)
         {
-            // A blow rakes from the corner across the brow and horns and out
-            // the other side (white on the face is the player's blade); a
-            // dodged one swipes past in grey, beside the skull.
-            if (hit)
-            {
-                Claw((uint)Colors.White, i * 36, 30 + i * 8);
-                Shake(2, i < 2 ? Colors.Red : Colors.Black);
-            }
-            else
-            {
-                Claw((uint)Colors.Grey1, i * 12, 50 + i * 8);
-                Idle(2);
-            }
+            Claw(hit ? (uint)Colors.White : (uint)Colors.Grey1, i << 4, 50 + i * 20);
+            Idle(2);
         }
-        Show(0xC3, 0);
+        Show(0xE7, 0);
+        Expand(false);
         if (hit)
         {
-            uint damage = 8 + kind_ + kind_;
-            player_ = player_ <= damage ? 0 : player_ - damage;
-            Hud.SetHealth(player_);
-            charge_ = 0;                // the arm is knocked down
-            done_ = player_ == 0;
+            Hurt(8 + kind_ + kind_);
             Rest();
         }
         else
         {
             phase_ = Open;
-            clock_ = 66 - (kind_ << 3);
+            clock_ = 72 - (kind_ << 2) - (kind_ << 1);  // 72, 66, 60, 54 frames
         }
     }
 
@@ -487,19 +620,26 @@ static class Encounter
         uint hp = bar_;
         tint_ = C64Address.FromLabel("pal_EncKind") + (ulong)(kind_ << 4);
         eyeRamp_ = C64Address.FromLabel("pal_EncEyes") + (ulong)(kind_ << 2);
-        // Sprites 0-5 are the weapon arm and the claws here, all at double
-        // size (Leave gives them back as they were).
+        // The player and the embers at their own size (only the claws are
+        // doubled, while they are out).
         C64.Sprites.VisibleMask = 0;
-        C64.Sprites.ExpandXMask = 0x3F;
-        C64.Sprites.ExpandYMask = 0x3F;
-        uint sheet = (uint)C64Address.FromLabel("frm_EncArm");
-        parts_ = new uint[16];
-        parts_[2] = sheet + weapon_;            // (bare-handed: not shown)
-        parts_[4] = 12;                         // the gauntlet, under the weapon's grip
-        parts_[5] = 38;
-        parts_[6] = sheet;
-        parts_[12] = 48;
-        arm_ = weapon_ == 0 ? 2u : 3u;
+        C64.Sprites.ExpandXMask = 0;
+        C64.Sprites.ExpandYMask = 0;
+        parts_ = new uint[32];
+        bx_ = new uint[3];
+        by_ = new uint[3];
+        bdx_ = new uint[3];
+        bdy_ = new uint[3];
+        parts_[2] = weapon_ == 0
+            ? SpriteStage.Hi + Frame.Spark                  // bare-handed: a glint on the fist
+            : (uint)C64Address.FromLabel("frm_EncArm") + weapon_ - 1;
+        parts_[6] = SpriteStage.Mc + Frame.Top + 1;         // seen from behind
+        parts_[9] = 21;                                     // the legs under the top
+        parts_[11] = SpriteStage.Multi | (uint)Colors.Grey1;        // (darker than the bone behind)
+        cloak_ = kind_ == 2 ? (uint)Colors.Blue : (uint)Colors.Red;
+        parts_[28] = 48;                                    // the claws' right half
+        px_ = Middle;
+        inv_ = 0;
         C64.Screen.SetBorderColor(Colors.Black);
         C64.Screen.SetBackgroundColor(Colors.Black);
 
@@ -538,11 +678,10 @@ static class Encounter
             marks = C64Address.FromLabel("img_EncKind3");
         C64.Screen.DrawImage(0, 0, marks);
         eyes_ = true;
-        // the player's weapon comes up
+        // the player steps in below it
         charge_ = 0;
-        step_ = 0;
-        Arm();
-        Show(0xFF, arm_);
+        Player(0);
+        Show(0xFF, 7);
     }
 
     // The dark closes over it again.
@@ -709,8 +848,8 @@ static class Encounter
 #if SCENE_ENCOUNTER
     // Scene builds (tools/catacombs-shot.ps1 -Scene ENC, ENC1, ENC2, ENC3:
     // the four guardians): duel after duel, fought by Input's own player.
-    // ENCLOSE: against the first guardian by a player who never steps
-    // aside, and dies. Never returns.
+    // ENCLOSE: against the first guardian by a player who stands in the
+    // middle and never strikes, and dies. Never returns.
     public static void Scene()
     {
 #if SCENE_ENC1

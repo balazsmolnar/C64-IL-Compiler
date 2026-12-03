@@ -942,17 +942,17 @@ def name_plate(text, cells=12, hi=YELLOW, lo=ORANGE):
 
 
 # ---------------------------------------------------------------------------
-# The sprites: thirteen hi-res frames, 24x21, one colour each, in two sheets
-# (enc_sprites: frames 0-7, enc_arm: 8-15)
+# The sprites: fourteen hi-res frames, 24x21, one colour each, in two sheets
+# (enc_sprites: frames 0-7, enc_arm: 8-13)
 # ---------------------------------------------------------------------------
 # 0 eye: a hot core with sparks around it  1 eye, narrowed to a blazing slit
 # 2 3 the player's blade stroke, left and right half (shown double size)
 # 4 5 the guardian's claws, left and right half (shown double size)
 # 6 "CRIT!" (sprite 7 shows it again in black, as its shadow)
 # 7 a spark burst
-# 8 the player's gauntlet and forearm  9 10 the sword and the axe it holds
-# 11 12 the claws mirrored (a blow from the right)
-# 13 14 15 the key that steps out of a blow's way, with an arrow: D right, A left, S back
+# 8 9 the sword and the axe the player holds up over his head
+# 10 11 the claws mirrored (a blow from the right)
+# 12 13 an ember the guardian spits, falling, its trail flickering
 
 EYE = [
     "........................",
@@ -1023,32 +1023,6 @@ CRIT = [
     "........................",
     "........................",
 ]
-# The player's weapon arm (sprites 0-1, shown double size): the weapon, and
-# under it the gauntlet that holds it, on a forearm that comes in from the
-# screen's right edge. Bare-handed there is only the gauntlet.
-HAND = [
-    "..#########.............",
-    ".###########..#.........",
-    ".###########.###........",
-    "............####........",
-    ".###########.####.######",
-    ".###########.####.######",
-    ".............####.######",
-    ".###########.####.######",
-    ".###########.####.######",
-    ".............####.######",
-    ".###########.####.######",
-    "..#########..###..######",
-    "....####......#.........",
-    "....####................",
-    ".....##.................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-    "........................",
-]
 SWORD = [
     "...........##...........",
     "..........####..........",
@@ -1095,49 +1069,53 @@ AXE = [
     "...........###..........",
     "...........###..........",
 ]
-FRAMES = 16
-
-# The keys that step out of a blow's way, as 6x9 letters.
-KEY_GLYPHS = {
-    "D": ["#####.", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", "#####."],
-    "A": [".####.", "##..##", "##..##", "##..##", "######", "##..##", "##..##", "##..##", "##..##"],
-    "S": [".#####", "##....", "##....", "##....", ".####.", "....##", "....##", "....##", "#####."],
-}
-
-
-def key_prompt(letter):
-    """24x21 rows: the letter and an arrow the way it steps."""
-    g = [[False] * 24 for _ in range(21)]
-
-    def glyph(x0, y0):
-        for j, row in enumerate(KEY_GLYPHS[letter]):
-            for i, ch in enumerate(row):
-                if ch == "#":
-                    g[y0 + j][x0 + i] = True
-    if letter == "S":
-        glyph(9, 0)
-        for y in range(10, 14):
-            for x in range(10, 14):
-                g[y][x] = True
-        for k in range(7):
-            for x in range(5 + k, 19 - k):
-                g[14 + k][x] = True
-    else:
-        glyph(1, 6)
-        for y in range(9, 12):
-            for x in range(9, 16):
-                g[y][x] = True
-        for k in range(7):
-            for y in range(4 + k, 17 - k):
-                g[y][16 + k] = True
-        if letter == "A":       # the arrow on the left, pointing left; the letter on the right
-            g = [row[::-1] for row in g]
-            for row in g:
-                for x in range(16, 24):
-                    row[x] = False
-            glyph(17, 6)
-    return ["".join("#" if c else "." for c in row) for row in g]
-
+EMBER = [
+    "........................",
+    "........................",
+    "...........#............",
+    "........................",
+    "..........#.#...........",
+    "...........#............",
+    ".........#.#.#..........",
+    "..........###...........",
+    "..........###...........",
+    ".........#####..........",
+    "........#######.........",
+    "........###.###.........",
+    "........##...##.........",
+    "........###.###.........",
+    "........#######.........",
+    ".........#####..........",
+    "..........###...........",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+]
+EMBER2 = [
+    "........................",
+    "..........#.............",
+    "........................",
+    "............#...........",
+    "...........#............",
+    "..........#.#...........",
+    "...........#.#..........",
+    "..........###...........",
+    "..........####..........",
+    ".........#####..........",
+    "........#######.........",
+    "........##.#.##.........",
+    "........#.....#.........",
+    "........##.#.##.........",
+    "........#######.........",
+    ".........#####..........",
+    "..........###...........",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+]
+FRAMES = 14
 
 
 def sprite_sheet():
@@ -1152,9 +1130,10 @@ def sprite_sheet():
     put(0, EYE)
     put(1, EYE_NARROW)
     put(6, CRIT)
-    put(8, HAND)
-    put(9, SWORD)
-    put(10, AXE)
+    put(8, SWORD)
+    put(9, AXE)
+    put(12, EMBER)
+    put(13, EMBER2)
 
     # blade stroke: a crescent across both frames (48x21), thick in the middle
     for x in range(48):
@@ -1189,9 +1168,7 @@ def sprite_sheet():
     for x in range(48):
         for y in range(21):
             if sheet.getpixel((4 * 24 + 47 - x, y))[3]:
-                sheet.putpixel((11 * 24 + x, y), on)
-    for i, letter in enumerate("DAS"):
-        put(13 + i, key_prompt(letter))
+                sheet.putpixel((10 * 24 + x, y), on)
     return sheet
 
 

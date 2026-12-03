@@ -37,8 +37,10 @@ flicker, consistent light and palette.
 One room on screen at a time, fixed north-up perspective view; the player
 is a hardware sprite walking freely with W/A/S/D, SPACE crosses a door.
 Monsters guard rooms, and are fought in a real-time duel of timing
-(`Encounter.cs`: hold SPACE and let go on the blade's flash, step away from
-the claws with A/D/S); treasure and weapons are picked up. These
+(`Encounter.cs`: the player, seen from behind, moves with A/D below the
+guardian, dodges the embers it spits and the claws it sweeps, and strikes
+from right under it by holding SPACE and letting go on the blade's flash);
+treasure and weapons are picked up. These
 may be extended (joystick, more content, win/lose flow) but not replaced.
 
 ## Technical rules

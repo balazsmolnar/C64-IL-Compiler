@@ -442,8 +442,9 @@ class Program
         EnterRoom();
     }
 
-    // The duel with the monster guarding this room (Encounter.cs: timed
-    // blows with SPACE, steps aside with A/D/S). Returns true once the
+    // The duel with the monster guarding this room (Encounter.cs: moving
+    // with A/D out of the way of embers and claws, timed blows with SPACE
+    // from under the monster). Returns true once the
     // monster dies (and has already redrawn the room without it), false if
     // the player dies first (PlayerDied has already reset the run by the
     // time this returns).

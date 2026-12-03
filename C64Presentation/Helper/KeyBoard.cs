@@ -3,8 +3,9 @@ using C64Lib;
 namespace C64Presentation.Helper;
 
 // Where the presenter wants to go: SPACE / fire advance a build step and
-// then the slide; N and B jump to the next / previous slide at once, from
-// any point of a slide (Presenter).
+// then the slide; N and B (or the joystick in port 2 right and left) jump
+// to the next / previous slide at once, from any point of a slide
+// (Presenter).
 enum Navigation
 {
     None,
@@ -20,7 +21,7 @@ enum Navigation
 //                  a B press on the slide that brings
 //
 // N and B are edge-triggered: a press sets Pending once, and holding the
-// key does nothing more until it is released. While a jump is pending the
+// key (or the stick) does nothing more until it is released. While a jump is pending the
 // engine draws nothing more (Deck) and every wait returns at once, so a
 // slide's own loop must wait through AdvancePressed or Deck.Wait.
 static class KeyBoard
@@ -39,7 +40,8 @@ static class KeyBoard
     static uint _fakeStage;
 #endif
 
-    // Reads N and B: a new press sets Pending (unless a jump is pending).
+    // Reads N and B and the stick: a new press sets Pending (unless a jump
+    // is pending).
     public static void Poll()
     {
 #if SCENE_NAVTEST
@@ -51,7 +53,9 @@ static class KeyBoard
         else if (_fakeStage == 1 && _fakeTicks == 40)      // soon after the next slide is up
             Request(Navigation.Back);
 #elif !(SCENE_HOLD || SCENE_AUTO)
-        bool next = C64.IsKeyPressed(Keys.N), back = C64.IsKeyPressed(Keys.B);
+        var stick = C64.Joysticks.Joystick2.Pressed;
+        bool next = C64.IsKeyPressed(Keys.N) || (stick & JoystickButtons.Right) == JoystickButtons.Right;
+        bool back = C64.IsKeyPressed(Keys.B) || (stick & JoystickButtons.Left) == JoystickButtons.Left;
         if (!_navHeld && !Jumping && (next || back))
             Pending = next ? Navigation.Next : Navigation.Back;
         _navHeld = next || back;
@@ -93,8 +97,13 @@ static class KeyBoard
         _autoTicks = 0;
         return true;
 #else
-        return C64.IsKeyPressed(Keys.Space) || (C64.Joysticks.Joystick2.Pressed & JoystickButtons.Fire) == JoystickButtons.Fire;
+        return AdvanceHeld();
 #endif
+    }
+
+    static bool AdvanceHeld()
+    {
+        return C64.IsKeyPressed(Keys.Space) || (C64.Joysticks.Joystick2.Pressed & JoystickButtons.Fire) == JoystickButtons.Fire;
     }
 
     // Waits for SPACE / fire and its release, or until a jump is pending.
@@ -105,7 +114,7 @@ static class KeyBoard
             C64.Screen.WaitForVBlank();
         }
 #if !(SCENE_HOLD || SCENE_AUTO)
-        while (!Jumping && C64.IsKeyPressed(Keys.Space))
+        while (!Jumping && AdvanceHeld())
             Poll();
 #endif
     }

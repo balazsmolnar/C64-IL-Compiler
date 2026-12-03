@@ -135,10 +135,12 @@ Live slides (`TitleSlide`, `DemoSlide`) call `Deck.Reveal()`, then loop on
 | Key | Does |
 |---|---|
 | SPACE / fire | the next build step, then the next slide |
-| N | the next slide at once, from any point of a slide |
-| B | the previous slide at once, from any point of a slide |
+| N / joystick right | the next slide at once, from any point of a slide |
+| B / joystick left | the previous slide at once, from any point of a slide |
 
-N and B are edge-triggered (one press, one slide). A press sets
+The joystick is the one in port 2. SPACE / fire is waited out until it is
+let go, so holding it does one step. N and B (and the stick) are
+edge-triggered (one press, one slide). A press sets
 `KeyBoard.Pending` (`Navigation.Next` / `Back`). The next engine call that
 notices it (`Deck.Step`, `Deck.Wait`, `Deck.Show`, `Deck.Reveal`, any
 `Deck.Paint` / `Text` drawing; `Deck.Leaving()`) fades what is on screen

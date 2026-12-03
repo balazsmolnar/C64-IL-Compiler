@@ -1,6 +1,6 @@
 # "C# on the Commodore 64": the story of the talk
 
-About ten minutes, 16 slides, for .NET developers and retro fans. The deck is
+About ten minutes, 17 slides, for .NET developers and retro fans. The deck is
 itself a C# program running on a C64, and the talk keeps coming back to that.
 Keys: SPACE steps a build, N jumps to the next slide, B goes back one.
 Per-slide detail (exact text, builds, sources) is in `DECK.md`.
@@ -78,7 +78,7 @@ hi-res, and a raster interrupt switches between them, which is one C# call.
 
 It runs only when you call `GC.Collect()`.
 
-## Act 6: small and fast (slides 11-12, 1:20)
+## Act 6: small and fast (slides 11-13, 1:55)
 
 **11. Small and fast.** One rule: a program that doesn't use a feature pays
 nothing for it. Two numbers: **43 to 12 bytes** for `Add`, and **-24%** for
@@ -98,28 +98,35 @@ Prepared answer for "I'd write that in 8 bytes": yes, `lda a / clc / adc b /
 rts` is 8. We spend 4 more copying b to zero page. 12 is close to hand-written;
 43 was not.
 
-## Act 7: proof (slides 13-15, 2:15)
+**13. 1983 vs C#: 1.8x.** A full-resolution band of the Hunchback port (a
+guard's pike up as Quasimodo runs past) over one pair of bars: against the
+1983 original, hand-written 6502, the port is 31,315 bytes to 17,408, code and
+data together. Said, not shown: the data (graphics, tables, text) is the same
+size, 9,524 to 9,979; the code is three times as big, 21,791 to 7,429: a stack
+machine, and 16-bit values where the original used bytes.
 
-**13. Tests run on 6502.** An ordinary NUnit test, `[TestCase(5,
+## Act 7: proof (slides 14-16, 2:15)
+
+**14. Tests run on 6502.** An ordinary NUnit test, `[TestCase(5,
 ExpectedResult = 6)]`. Its body is compiled to 6502 with everything else: the 5
 goes into emulated memory at `$09E0` and the 6 comes back at `$2C`. It never
 runs as .NET.
 
-**14. PostSharp swaps it.** The six-step flow, as a timeline. An aspect woven
+**15. PostSharp swaps it.** The six-step flow, as a timeline. An aspect woven
 in at build time loads the compiled test program into our own 6502 emulator,
 writes the method address and arguments, runs it and reads back one result
 byte. Over 700 test cases, all on 6502.
 
-**15. Debug C# on a C64.** A mock of the VS Code debugger: set a breakpoint on
+**16. Debug C# on a C64.** A mock of the VS Code debugger: set a breakpoint on
 a C# line, press F5, and the program starts in VICE and stops there. Step,
 inspect locals and fields, edit a value, see registers and disassembly.
 
-## Act 8: the close (slide 16, 0:25)
+## Act 8: the close (slide 17, 0:25)
 
-**16. Thank you.** The C# and Commodore logos settle in. Then the callback:
+**17. Thank you.** The C# and Commodore logos settle in. Then the callback:
 *"Remember slide one, 'this slide is a C# program'? So were the other
-fifteen."* A C64 boots with 38911 BASIC BYTES FREE; after all 16 slides this
-deck still has **1727 BYTES FREE**, counted up on screen. The talk ends on that
+sixteen."* A C64 boots with 38911 BASIC BYTES FREE; after all 17 slides this
+deck still has **2887 BYTES FREE**, counted up on screen. The talk ends on that
 number.
 
 ## Running order
@@ -138,27 +145,28 @@ number.
 | 10 | GC without a scan | 0:45 |
 | 11 | Small and fast | 0:30 |
 | 12 | 43 bytes to 12 | 0:50 |
-| 13 | Tests run on 6502 | 0:40 |
-| 14 | PostSharp swaps it | 0:50 |
-| 15 | Debug C# on a C64 | 0:45 |
-| 16 | Thank you | 0:25 |
+| 13 | 1983 vs C#: 1.8x | 0:35 |
+| 14 | Tests run on 6502 | 0:40 |
+| 15 | PostSharp swaps it | 0:50 |
+| 16 | Debug C# on a C64 | 0:45 |
+| 17 | Thank you | 0:25 |
 
 ## Threads that run through the talk
 
-- **The deck is the demo.** Slide 1 says it, and slide 16 pays it off.
+- **The deck is the demo.** Slide 1 says it, and slide 17 pays it off.
 - **One line, followed all the way.** `a + b` appears on slides 6 and 7 as 43
   bytes, is previewed on slide 11, and is explained on slide 12.
-- **Honest limits.** Slide 4 shows what does not compile, and slide 15 admits
+- **Honest limits.** Slide 4 shows what does not compile, and slide 16 admits
   that only the innermost method's locals are shown.
 - **Measured, not claimed.** Every number (46 passes, 43 to 12, -24%, over 700
-  tests, 1727 bytes free) was measured from this repo; `DECK.md` lists where.
+  tests, 1.8x the 1983 original, 2887 bytes free) was measured from this repo; `DECK.md` lists where.
 - **No live demo.** If time allows, the presenter can run `Demo` in VICE after
-  slide 16, during questions.
+  slide 17, during questions.
 
 ## Notes for the presenter
 
 - The deck is on the `.d64` disk: slide 8's picture loads while slide 1 is up,
   so keys are briefly ignored on a real 1541.
-- One SPACE too many on slide 16 ends the program and blanks the screen.
+- One SPACE too many on slide 17 ends the program and blanks the screen.
 - Cut slides are kept in `DECK.md` under "Cut slides" if you want one back,
   e.g. "Borrow, not build" (strings and floats).

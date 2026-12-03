@@ -30,9 +30,10 @@ static class Program
         // 9-10 (Slides/Part2): the hard parts
         HardPartsSlide.Create,
         GcSlide.Create,
-        // 11-16 (Slides/Part3): small and fast, testing, debugging, the close
+        // 11-17 (Slides/Part3): small and fast, testing, debugging, the close
         SmallAndFast.Section,
         PassesSlide.Create,
+        HunchbackSlide.Create,
         Testing.TestsRunOn6502,
         Testing.PostSharpSwapsIt,
         DebuggerMock.Create,

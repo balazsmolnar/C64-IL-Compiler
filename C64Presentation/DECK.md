@@ -5,7 +5,7 @@ to say, and where every fact comes from. The Slides phase builds from this
 file; the Art phase builds the asset list at the end. Owner: Story (see
 `DECK-BRIEF.md`).
 
-**Talk:** "C# on the C64", 16 slides, about 10:00, plus questions.
+**Talk:** "C# on the C64", 17 slides, about 10:35, plus questions.
 Audience: .NET developers and retro fans. One idea per slide; titles say
 something, they don't just label.
 
@@ -54,30 +54,32 @@ something, they don't just label.
 | 10 | Hard parts | GC without a scan | diagram (animated) | 0:45 |
 | 11 | Small and fast | Small and fast | section + 2 numbers | 0:30 |
 | 12 | Small and fast | 43 bytes to 12 | chart + code (build) | 0:50 |
-| 13 | Testing | Tests run on 6502 | code | 0:40 |
-| 14 | Testing | PostSharp swaps it | diagram | 0:50 |
-| 15 | Testing | Debug C# on a C64 | diagram | 0:45 |
-| 16 | Close | Thank you | title | 0:25 |
+| 13 | Small and fast | 1983 vs C#: 1.8x | picture + split + chart | 0:35 |
+| 14 | Testing | Tests run on 6502 | code | 0:40 |
+| 15 | Testing | PostSharp swaps it | diagram | 0:50 |
+| 16 | Testing | Debug C# on a C64 | diagram | 0:45 |
+| 17 | Close | Thank you | title | 0:25 |
 | | | | **Total** | **10:00** |
 
 The debugger mock, once a hidden appendix reached with D from the
-PostSharp slide, is a regular slide (15) since the integration, by the
+PostSharp slide, is a regular slide (16) since the integration, by the
 user's decision. Twelve slides were cut by the user to fit memory and length,
 and a thirteenth ("Borrow, not build", was slide 11) to make room for the
 passes slide (12); they are kept at the end under "Cut slides", with their
 sources, so any of them can be restored.
 
-There is **no live demo** in the 16-slide talk: its slide is cut, and
+There is **no live demo** in the 17-slide talk: its slide is cut, and
 switching to VICE without a slide would bring back the time the cut
 saved. If the slot allows it, the presenter can still run Demo in VICE
-after slide 16, during questions; the cut slide's steps and rehearsal
+after slide 17, during questions; the cut slide's steps and rehearsal
 checks are kept for that.
 
 The story: a hook (this slide is a C# program), what you can and cannot
 write, how it works (ending on "43 bytes" for a one-line method), what was
 built with it (Catacombs), the hard part (a GC on a 6502), the
 optimization payoff (a game gets a quarter smaller; the 43 bytes become
-12, one measured pass at a time), proof (tests that run on an emulated
+12, one measured pass at a time; the port is still 1.8x the 1983
+original), proof (tests that run on an emulated
 6502), and a callback to slide one that ends on the deck's BYTES FREE.
 
 ---
@@ -591,8 +593,8 @@ One macro per IL   [43 B]
   from the instruction that makes it to the one that uses it, and two
   push-pull pairs vanish: 14. Operand fusion, the newest, loads each
   operand straight to where the add wants it, b to zero page and a into A:
-  12 bytes, six instructions. Every one of those passes had to be proven
-  correct, which brings us to the tests."
+  12 bytes, six instructions. Close to hand-written, for one method. And
+  for a whole game?"
 - **Prepared answer** ("I'd write that in 8 bytes"): "Yes: `lda a / clc /
   adc b / rts` is 8 bytes with absolute addresses. We spend 4 more copying
   b to zero page, and the caller does the two stores either way. 12 is
@@ -615,7 +617,55 @@ One macro per IL   [43 B]
 
 ## 7. Testing
 
-### Slide 13 — Tests run on 6502
+### Slide 13 — 1983 vs C#: 1.8x
+
+- **Layout:** picture + split (multicolour rows 0-14, hi-res below), as
+  slide 8; no title row: the heading sits under the picture.
+- **Heading:** `1983 vs C#: 1.8x` (16), centred, 16 px face, rows 16-17.
+- **On screen (the bars; `label | bar | bytes`, code and data together):**
+
+```screen
+1983     [=========      ] 17,408
+C# port  [===============] 31,315
+```
+
+- **Visual (as built,** `Slides/Part3/HunchbackSlide.cs`**):** a band of
+  the port's screen at full resolution, 40x15 multicolour cells
+  (`shot_hunchback`, 463 bytes, art/presentation_art.py
+  `hunchback_thumb`): char rows 3-17, from the bell tower to the pits,
+  without the score panel and the ground; a guard thrusts his pike up as
+  Quasimodo runs past. Under the split the heading, then one pair of bars
+  from cell 10 on rows 19-20, 6 px high, scaled so the port (31,315) is
+  160 px; the original's bar Grey3, the port's cyan; labels Grey3 from
+  cell 2, byte counts white after the bars. Column budget: label 7 | gap
+  1 | bar 20 | count 6 = 34. An earlier version split code and data into
+  two pairs; one total reads better, and the split is said.
+  The bars are drawn by the slide itself: BarChart or ButterflyChart are
+  not otherwise in the deck, and ButterflyChart alone is 1,810 bytes,
+  more than the deck had left.
+- **Build:** on entry the picture, the heading and the footer. Press 1:
+  the bars.
+- **Say:** "Hunchback, Ocean's 1983 game, ported to C#.
+  The original is hand-written 6502: 17 kilobytes, code and data. The C#
+  port: 31. Where does it go? Not the data: graphics, tables and text are
+  the same size (9,979 and 9,524). It's the code: three times the
+  hand-written assembly (7,429 and 21,791). A stack
+  machine pushes everything, and a C# `ulong` is 16 bits where the
+  original used a byte. Every optimization in this compiler chips away at
+  that bar, and every one of them had to be proven correct, which brings
+  us to the tests."
+- **Sources:** the original: the byte-exact disassembly of the 1983
+  release (`Original\*.asm`, CBM prg Studio project, not in this repo),
+  whose memory map fills $3C00-$7FFF = 17,408 bytes: the sections of
+  Main.asm (code) 7,429, Memory.asm (sprites 3,968, characters 1,728,
+  title screen 1,606, tables 1,907, text 766) 9,979. The port:
+  `Hunchback\measure.bat` at the commit of this slide, the 64tass listing
+  (`prg\dump.asm`): bytes on `.` lines (instructions, runtime included)
+  21,791, on `>` lines (data, the 13-byte BASIC line included) 9,524;
+  31,315 in all, 1.8x 17,408. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
+  (the PITS scene build, see presentation_art.py).
+
+### Slide 14 — Tests run on 6502
 
 - **Layout:** code (hi-res), three text lines below.
 - **Title:** `Tests run on 6502` (17)
@@ -663,7 +713,7 @@ The body never runs as .NET
   `Test/`: "the test method body is actually compiled to 6502 and executed
   on the emulator, not run as normal C#").
 
-### Slide 14 — PostSharp swaps it
+### Slide 15 — PostSharp swaps it
 
 - **Layout:** diagram (hi-res): a numbered flow, a timeline down the left.
 - **Title:** `PostSharp swaps it` (18)
@@ -718,7 +768,7 @@ Over 700 test cases, all on 6502
   `Test.Runtime/`, named by `[assembly: UnitTestProgram(...)]`, CLAUDE.md);
   the slide shows the first.
 
-### Slide 15 — Debug C# on a C64
+### Slide 16 — Debug C# on a C64
 
 With the live demo cut, this mock is the only place the talk shows
 debugging. It was a hidden appendix (D from the PostSharp slide); the user made it
@@ -781,7 +831,7 @@ Registers and
 
 ## 8. Close
 
-### Slide 16 — Thank you
+### Slide 17 — Thank you
 
 - **Layout:** title (hi-res, plus sprites).
 - **Title:** `Thank you` (9)
@@ -791,14 +841,14 @@ Registers and
   rest in the 8x8 font:
 
 ```screen
-16 slides of C#, and still
+17 slides of C#, and still
 NNNN BYTES FREE
 github.com/balazsmolnar/C64-IL-Compiler
 ```
 
 - **Visual (as built):** the C# and Commodore logo sprites settle side by
   side above the title, C# on the left as on the cover. "Thank you" in the
-  32 px face on rows 7-10; "16 slides of C#, and still" on row 12; "NNNN
+  32 px face on rows 7-10; "17 slides of C#, and still" on row 12; "NNNN
   BYTES FREE" centred in the 32 px face in the accent colour, rows 14-17;
   the URL on one line, small and grey, on row 21. The count-up has a fixed
   3-cell slot per digit; a changed digit is a block of ready tiles
@@ -811,7 +861,7 @@ github.com/balazsmolnar/C64-IL-Compiler
   the number, counting up from 0 to its value in about a second; the talk
   ends on it.
 - **Say:** "Remember slide one, 'this slide is a C# program'? So were the
-  other fifteen. A C64 boots with 38911 BASIC BYTES FREE; after all of
+  other sixteen. A C64 boots with 38911 BASIC BYTES FREE; after all of
   them, this deck still has this many. Thank you."
 - **Required output of the Slides phase:** the real number, measured on
   the final build and put on this slide; the deck is not done while the
@@ -827,11 +877,15 @@ github.com/balazsmolnar/C64-IL-Compiler
   example. Write it without a comma, as the boot screen does. Report it
   with the commit it was measured on. Slide 8's Catacombs figure (10,478)
   is the same quantity ("left for more code, assets and the heap").
-- **As measured with the passes slide** (and without "Borrow, not
+- **As measured with the Hunchback slide** (13): program end `$C02C`,
+  + 56 + 85 (static frames), heap `$C0B9`: **2887 BYTES FREE** (the
+  runtime got 1,020 bytes smaller first: a smaller GC, shared routine
+  endings, unused routines no longer linked; then this slide added its
+  463-byte picture and its code). Before, with the passes slide (and without "Borrow, not
   build"): program end `$C4B4`, + 56 + 85 (static frames), heap `$C541`:
   **1727 BYTES FREE** (four digits, so "BYTES FREE" stays on the number's
   row). At the integration it was 1402 (heap `$C686`). The deck's heap
-  peaks at 530 bytes (slide 15, the debugger mock; slide 12 509 before its
+  peaks at 530 bytes (slide 16, the debugger mock; slide 12 509 before its
   rows became four `PassRow`s, fewer objects since), inside that with
   1,197 bytes to spare. Measured in VICE on the AUTO scene build
   of the whole deck: a remote-monitor breakpoint on

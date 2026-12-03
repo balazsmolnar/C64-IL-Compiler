@@ -178,9 +178,23 @@ straight to where the add wants it. 12 bytes. Six instructions.
 difference is four bytes to copy b to zero page. 12 is close to hand-written.
 43 definitely wasn't.
 
+That's one method. What about a whole game?
+
+## 13. 1983 vs C#: 1.8x (0:35)
+
+*(Hunchback is on screen: a guard's pike up as Quasimodo runs past.)*
+Hunchback, Ocean's game from 1983, ported to C#. The original is hand-written
+6502, 17 kilobytes. The C# port is 31. So, 1.8 times.
+
+`[SPACE]` Code and data together: 17 kilobytes against 31. The data, the
+graphics, tables and text, is the same size in both. The difference is all
+code: three times the hand-written assembly. A stack machine pushes
+everything, and a `ulong` is 16 bits where the original used a byte. Every
+optimization in this compiler chips away at that cyan bar.
+
 And since each of those passes can break your program, we'd better test them.
 
-## 13. Tests run on 6502 (0:40)
+## 14. Tests run on 6502 (0:40)
 
 Here's a normal NUnit test. Five goes in, six should come out.
 
@@ -190,7 +204,7 @@ Here's a normal NUnit test. Five goes in, six should come out.
 `[SPACE]` And here's the twist: the body of that test never runs as .NET. It's
 compiled to 6502, just like the rest.
 
-## 14. PostSharp swaps it (0:50)
+## 15. PostSharp swaps it (0:50)
 
 How does that work? PostSharp. It weaves an aspect into every test method at
 build time, so when NUnit calls the test, the call gets intercepted.
@@ -203,7 +217,7 @@ the message pointer becomes your NUnit failure.
 
 `[SPACE]` Over 700 test cases. Every green test passed on an emulated 6502.
 
-## 15. Debug C# on a C64 (0:45)
+## 16. Debug C# on a C64 (0:45)
 
 And when something does go wrong, you debug it as C#.
 
@@ -215,16 +229,16 @@ fields. Even change a value and carry on.
 tooltips. One honest limit: you only see locals of the innermost method for
 now.
 
-## 16. Thank you (0:25)
+## 17. Thank you (0:25)
 
 *(The logos settle in.)* Remember slide one? "This slide is a C# program."
 
-`[SPACE]` So were the other fifteen.
+`[SPACE]` So were the other sixteen.
 
-`[SPACE]` A C64 boots up saying "38911 BASIC bytes free". After all 16 slides,
+`[SPACE]` A C64 boots up saying "38911 BASIC bytes free". After all 17 slides,
 this deck still has...
 
-*(The number counts up.)* ...1727 bytes free.
+*(The number counts up.)* ...2887 bytes free.
 
 Thank you!
 

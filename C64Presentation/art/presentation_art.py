@@ -687,6 +687,30 @@ def flatten_horns(im):
     return im
 
 
+# --- Hunchback --------------------------------------------------------------
+
+# Slide 13's thumbnail of the Hunchback port (Hunchback/), a quarter screen.
+# The frame: the PITS scene build (tools/hunchback-shot.ps1 -Scene PITS,
+# level 3, the knights in the pits), grabbed by VICE itself at native
+# resolution 9,000,000 cycles after an autostart that injects the program
+# (x64sc -default -warp -autostartprgmode 1 -limitcycles 9000000
+# -exitscreenshot <png>), its ten colours mapped exactly onto c64img's
+# palette: a guard thrusts his pike up as Quasimodo runs past his pit.
+HUNCHBACK_SHOT = "HUNCHBACK_PITS_9.png"
+
+
+def hunchback_thumb():
+    """A full-resolution band of the game screen, 40x15 multicolour cells:
+    screen rows 24-143 (char rows 3-17), the bell tower to the pits, without
+    the score panel above and the ground below. The guard half cut off at
+    the bottom left (rows 124-143, x 8-55) is covered with the bricks from
+    112 pixels further right, where the wall's pattern repeats."""
+    im = Image.open(os.path.join(SHOTS, HUNCHBACK_SHOT)).convert("RGB")
+    im = im.crop((32, 35, 32 + 320, 35 + 200))
+    im.paste(im.crop((120, 124, 168, 144)), (8, 124))
+    return im.crop((0, 24, 320, 144))
+
+
 # --- Pictures on the disk -------------------------------------------------------
 
 # The Catacombs shots, which only the art and gallery scenes show (the deck
@@ -748,6 +772,7 @@ def main():
     # the storyboard's assets
     for name in SHOTS_USED:
         convert(name, shot(name), c64img.MODE_MC, res, px=2)
+    convert("shot_hunchback", hunchback_thumb(), c64img.MODE_MC, res, px=2)
     convert("breadbox", breadbox(), HI, res)
     for name, fn in ICONS:
         convert(name, fn(), HI, res, planes="b")

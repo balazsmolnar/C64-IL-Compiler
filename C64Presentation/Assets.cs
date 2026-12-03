@@ -23,6 +23,11 @@ using C64Lib;
 #if !(SCENE_ART || SCENE_DISK || SCENE_ENGINE)
 [assembly: RawImage(Resource = "room.img", Label = "Room")]
 #endif
+// Slide 13's Hunchback picture (presentation_art.py hunchback_thumb; 40x15
+// mc, 463 bytes). Not in the scenes without the deck's slides.
+#if !(SCENE_ART || SCENE_DISK || SCENE_ENGINE)
+[assembly: RawImage(Resource = "shot_hunchback.img", Label = "ShotHunchback")]
+#endif
 
 // The three Catacombs shots (9,073 bytes) are files on the deck's disk
 // (disk.txt) that only the art, disk and gallery scenes show:

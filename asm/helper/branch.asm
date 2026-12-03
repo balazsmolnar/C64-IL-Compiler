@@ -358,6 +358,108 @@ branch_greater_equal_const .macro value, label
     beq \label
 .endm
 
+; A 16-bit value against a constant (ILMethodBranchConstOptimizer: `ldc;
+; conv.i8/u8; b<cc>`). value is the constant's 16-bit pattern, 0..65535.
+; The value is pulled low byte first (its top byte, so a producer can leave
+; it in A: TopOfStackInA); cmp on the low byte, then sbc on the high byte,
+; gives a 16-bit compare in C (pla leaves C alone). Strictly greater and
+; less-or-equal compare with value+1 instead, except at the top of the
+; range, where the answer is fixed.
+branch_equal_const16 .macro value, label
+    #stack_pull_int_a
+    eor #<\value
+    sta zp_tmp3
+    #stack_pull_int_a
+    eor #>\value
+    ora zp_tmp3
+    beq \label
+.endm
+
+branch_not_equal_const16 .macro value, label
+    #stack_pull_int_a
+    eor #<\value
+    sta zp_tmp3
+    #stack_pull_int_a
+    eor #>\value
+    ora zp_tmp3
+    bne \label
+.endm
+
+branch_less_unsigned_const16 .macro value, label
+    #stack_pull_int_a
+    cmp #<\value
+    #stack_pull_int_a
+    sbc #>\value
+    bcc \label
+.endm
+
+branch_greater_equal_unsigned_const16 .macro value, label
+    #stack_pull_int_a
+    cmp #<\value
+    #stack_pull_int_a
+    sbc #>\value
+    bcs \label
+.endm
+
+branch_greater_unsigned_const16 .macro value, label
+  .if \value == $ffff
+    #stack_pull_int_a           ; never greater: drop the value
+    pla
+  .else
+    #branch_greater_equal_unsigned_const16 (\value + 1), \label
+  .endif
+.endm
+
+branch_less_equal_unsigned_const16 .macro value, label
+  .if \value == $ffff
+    #stack_pull_int_a           ; always: drop the value
+    pla
+    jmp \label
+  .else
+    #branch_less_unsigned_const16 (\value + 1), \label
+  .endif
+.endm
+
+branch_less_const16 .macro value, label
+    #stack_pull_int_a
+    cmp #<\value
+    #stack_pull_int_a
+    sbc #>\value
+    bvc +
+    eor #$80
++   bmi \label
+.endm
+
+branch_greater_equal_const16 .macro value, label
+    #stack_pull_int_a
+    cmp #<\value
+    #stack_pull_int_a
+    sbc #>\value
+    bvc +
+    eor #$80
++   bpl \label
+.endm
+
+; (For -1, $ffff + 1 is $10000, whose two bytes are 0: -1 + 1 = 0.)
+branch_greater_const16 .macro value, label
+  .if \value == $7fff
+    #stack_pull_int_a           ; never greater: drop the value
+    pla
+  .else
+    #branch_greater_equal_const16 (\value + 1), \label
+  .endif
+.endm
+
+branch_less_equal_const16 .macro value, label
+  .if \value == $7fff
+    #stack_pull_int_a           ; always: drop the value
+    pla
+    jmp \label
+  .else
+    #branch_less_const16 (\value + 1), \label
+  .endif
+.endm
+
 branch_false .macro label
     #branch_false8 \label
 .endm

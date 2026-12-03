@@ -120,6 +120,11 @@ static class TopOfStackInA
             "branch_greater_unsigned8", "branch_greater_unsigned_const", "branch_greater_unsigned16",
             "branch_greater_equal8", "branch_greater_equal_const", "branch_greater_equal16",
             "branch_greater_equal_unsigned8", "branch_greater_equal_unsigned_const", "branch_greater_equal_unsigned16",
+            // 16-bit value against a constant: the low (top) byte is pulled first.
+            "branch_equal_const16", "branch_not_equal_const16",
+            "branch_less_const16", "branch_less_equal_const16", "branch_greater_const16", "branch_greater_equal_const16",
+            "branch_less_unsigned_const16", "branch_less_equal_unsigned_const16",
+            "branch_greater_unsigned_const16", "branch_greater_equal_unsigned_const16",
         };
         var d = new Dictionary<string, (bool, Func<string, bool>)>();
         foreach (var name in plain)

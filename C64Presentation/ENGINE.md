@@ -10,8 +10,8 @@ and `art/ART.md` for the pictures.
   8x8 cell) in the "high" layout of `Catacombs/TECH.md`. **Multicolour
   pictures** go above a raster split with `Master.Picture(image, column, row,
   split, caption)`: split 21 for A1, 25 for no split. `image` is an address,
-  so a picture loaded from the disk (`ArtDisk.Load`, `buf_Picture`) works the
-  same as an embedded one.
+  so a picture loaded from the disk (`ArtDisk.Load`, `buf_Picture`, in the
+  scene builds) works the same as an embedded one.
 - **Text: the deck's own fonts**, drawn by the generic
   `C64.Screen.DrawFontText` (x in pixels, glyphs OR-ed in). The ROM font and
   `DrawText` are not used.
@@ -216,7 +216,8 @@ B soon after the next slide comes up.
 | Elements no slide uses | cost nothing: dead-code elimination drops unused classes (byte-identical to the old csproj `Compile Remove` list, which is gone) |
 | Engine C# in the deck build | about 11 KB (Arrow 2,122, Text 1,393, Deck 1,199, Table 1,130, Box, Master, CodeBlock, BulletList, ...) |
 | Fonts | 3,758 (the code face's own width/address tables, 4 narrow capitals, its i/j and 15 shouldered glyphs: +450) |
-| `buf_Picture` | 3,755 (the disk shots load into it) |
+| `buf_Picture` | 3,755, only in the art, disk and gallery scenes (the disk shots load into it) |
+| Pictures (Dec 2026) | the deck loads nothing from the disk: the cover is under the I/O area, the room (2,927 with ZX0) in the program; the heap starts at $C189 |
 | Typical slide | Agenda (title + 5 bullets) 420 B of code; a table slide (What is it) 1,100 B; Features (two columns) 1,107 B; plus strings |
 | GC slide | 4,550 B |
 

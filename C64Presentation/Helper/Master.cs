@@ -50,9 +50,9 @@ static class Master
     }
 
     // The cover: the art's title picture (title.img, hi-res, 40x25: the
-    // title lettering, the breadbox and a code card), nothing else. It is
-    // loaded from the disk into the shared picture buffer when drawn.
-    public static void Cover() => C64.Screen.DrawImage(0, 0, ArtDisk.Load(DiskPicture.Title));
+    // title lettering, the breadbox and a code card), nothing else. It
+    // lives under the I/O area (Assets.cs), outside program memory.
+    public static void Cover() => C64.Screen.DrawImage(0, 0, C64Address.FromLabel("img_Title"));
 
     // A section divider on black, one left-aligned column: the section's
     // 6x6 icon, a blank row, the title in the big face (white), a Grey3
@@ -70,7 +70,8 @@ static class Master
     // top-left cell at (column, row); from cell row `split` down the screen
     // is hi-res for text; 25 = no split. Caption: centred one row below the
     // split ("" for none). The image is an address, so a picture loaded
-    // from the disk (ArtDisk.Load) works as well as an embedded one.
+    // from the disk (ArtDisk.Load, in the art and gallery scenes) works as
+    // well as an embedded one.
     //     Master.Picture(ArtDisk.Load(DiskPicture.ShotRoom), 0, 0, 21, "A Commodore 64 game.");
     public static void Picture(ulong image, uint column, uint row, uint split, string caption)
     {

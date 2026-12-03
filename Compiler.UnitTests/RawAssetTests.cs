@@ -147,6 +147,103 @@ class Program
         Assert.That(output.Split('\n').Count(l => l.Contains("error C64005:")), Is.EqualTo(3), output);
     }
 
+    // A 40x1-cell image (full width: its planes are contiguous) whose
+    // streams are literal runs only, so ZX0 is much smaller. planes: the
+    // flags byte (1 bitmap, 2 matrix, 4 colour RAM).
+    static byte[] WideImage(int planes = 3)
+    {
+        var payload = new List<byte> { (byte)planes };
+        void Stream(byte[] data)
+        {
+            for (int i = 0; i < data.Length; i += 63)
+            {
+                int n = Math.Min(63, data.Length - i);
+                payload.Add((byte)n);
+                payload.AddRange(data.Skip(i).Take(n));
+            }
+            payload.Add(0);
+        }
+        if ((planes & 1) != 0)
+            Stream(Enumerable.Range(0, 320).Select(i => (byte)(i % 8 < 4 ? 0xF0 : 0x0F)).ToArray());
+        if ((planes & 2) != 0)
+            Stream(Enumerable.Repeat((byte)0x10, 40).ToArray());
+        if ((planes & 4) != 0)
+            Stream(Enumerable.Repeat((byte)0x05, 40).ToArray());
+        var header = new List<byte> { (byte)'C', (byte)'6', (byte)'4', (byte)'I', 1, (byte)((planes & 4) != 0 ? 0 : 1), 40, 1, 0,
+            (byte)(payload.Count & 0xFF), (byte)(payload.Count >> 8) };
+        return header.Concat(payload).ToArray();
+    }
+
+    static byte[] PayloadBytes(string[] lines, int from) =>
+        lines.Skip(from).TakeWhile(l => l.StartsWith(".byte"))
+            .SelectMany(l => l.Substring(6).Split(", ").Select(b => Convert.ToByte(b.TrimStart('$'), 16))).ToArray();
+
+    [Test]
+    public void A_Program_Without_Zx0_Images_Does_Not_Link_The_Zx0_Decoder()
+    {
+        var (exit, output, dir) = Compile(@"[assembly: RawImage(Resource = ""pic.img"", Label = ""Pic"")]", ("pic.img", Image()));
+        Assert.That(exit, Is.EqualTo(0), output);
+        Assert.That(Lines(dir, "data.asm"), Does.Contain("IMAGE_ZX0 = 0"));
+        Assert.That(Lines(dir, "sprites.asm"), Does.Contain("IO_IMAGE_BYTES = 0"));
+    }
+
+    [Test]
+    public void A_Full_Width_Image_Is_Stored_With_Zx0_Planes()
+    {
+        var (exit, output, dir) = Compile(@"[assembly: RawImage(Resource = ""pic.img"", Label = ""Pic"")]", ("pic.img", WideImage()));
+        Assert.That(exit, Is.EqualTo(0), output);
+        var data = Lines(dir, "data.asm");
+        Assert.That(data, Does.Contain("IMAGE_ZX0 = 1"));
+        int label = Array.IndexOf(data, "img_Pic:");
+        Assert.That(data[label - 1], Does.Contain("40x1 cells").And.Contain("with ZX0"));
+        var payload = PayloadBytes(data, label + 1);
+        Assert.That(payload[0], Is.EqualTo(0x1B), "bitmap and matrix present, both ZX0");
+        int pos = 1;
+        Assert.That(Zx0.Decode(payload, ref pos), Has.Length.EqualTo(320));
+        Assert.That(Zx0.Decode(payload, ref pos), Is.EqualTo(Enumerable.Repeat((byte)0x10, 40)));
+        Assert.That(pos, Is.EqualTo(payload.Length));
+    }
+
+    [Test]
+    public void FastDecode_Keeps_The_Tools_Own_Stream()
+    {
+        var image = WideImage();
+        var (exit, output, dir) = Compile(@"[assembly: RawImage(Resource = ""pic.img"", Label = ""Pic"", FastDecode = true)]", ("pic.img", image));
+        Assert.That(exit, Is.EqualTo(0), output);
+        var data = Lines(dir, "data.asm");
+        Assert.That(data, Does.Contain("IMAGE_ZX0 = 0"));
+        Assert.That(PayloadBytes(data, Array.IndexOf(data, "img_Pic:") + 1), Is.EqualTo(image.Skip(11)));
+    }
+
+    [Test]
+    public void An_Image_Under_The_Io_Area_Goes_Into_Sprites_Asm()
+    {
+        var (exit, output, dir) = Compile(@"[assembly: RawImage(Order = 1, Resource = ""a.img"", Label = ""Low"", UnderIoArea = true)]
+[assembly: RawImage(Order = 2, Resource = ""a.img"", Label = ""High"", UnderIoArea = true)]
+[assembly: RawImage(Order = 3, Resource = ""a.img"", Label = ""Normal"")]", ("a.img", WideImage()));
+        Assert.That(exit, Is.EqualTo(0), output);
+        var data = Lines(dir, "data.asm");
+        Assert.That(data, Does.Contain("img_Normal:"));
+        Assert.That(data.Any(l => l.Contains("img_Low") || l.Contains("img_High")), Is.False);
+
+        var sprites = Lines(dir, "sprites.asm");
+        int start = Array.IndexOf(sprites, "io_image_data .macro");
+        var stored = PayloadBytes(sprites, start + 1);
+        Assert.That(stored.Length % 2, Is.EqualTo(0));
+        int one = stored.Length / 2;
+        Assert.That(sprites, Does.Contain($"IO_IMAGE_BYTES = {stored.Length}"));
+        Assert.That(sprites, Does.Contain("img_Low = IO_IMAGE_STORE + 0"));
+        Assert.That(sprites, Does.Contain($"img_High = IO_IMAGE_STORE + {one}"));
+        Assert.That(stored.Take(one), Is.EqualTo(PayloadBytes(data, Array.IndexOf(data, "img_Normal:") + 1)));
+    }
+
+    [Test]
+    public void An_Image_Under_The_Io_Area_Cannot_Have_A_Colour_Ram_Plane()
+    {
+        var output = Rejected(@"[assembly: RawImage(Resource = ""a.img"", Label = ""Pic"", UnderIoArea = true)]", ("a.img", WideImage(7)));
+        Assert.That(output, Does.Contain("RawImage 'Pic'").And.Contain("colour RAM plane").And.Contain("--planes bm"));
+    }
+
     // --- RawSprites -----------------------------------------------------
 
     [Test]

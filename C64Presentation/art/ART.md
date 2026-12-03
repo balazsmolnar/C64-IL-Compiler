@@ -11,9 +11,18 @@ declared in `../Assets.cs`. The budget is 18 KB of compressed images.
   until a slide wants one. To use one, move its line out of the `#if`.
 - **Everything together: 14,284 bytes.**
 
-## Pictures on the disk
+## The deck needs no disk
 
-A1, A2 and A3 (9,073 bytes) are not embedded. `presentation_art.py` also
+The deck's own pictures are embedded: the cover (title.img) under the I/O
+area (`UnderIoArea = true`, outside program memory) and slide 8's room
+(room.img, made by `art/slides/make_room.py`) in the program. The compiler
+stores both with ZX0 planes: 1,247 and 2,927 bytes instead of 1,718 and
+3,695 (see `Catacombs/TECH.md`, "The compiler may store it smaller").
+
+## Pictures on the disk (art and gallery scenes)
+
+A1, A2 and A3 (9,073 bytes) are not embedded: only the art, disk and gallery
+scene builds show them. `presentation_art.py` also
 writes them, the same compressed bytes, to `art/build/disk/*.bin`, and
 `../disk.txt` lists them, so the build writes `prg/presentation.d64` with
 the program and the files `shotroom`, `shottitle` and `shotboss`

@@ -34,6 +34,10 @@
 ;                at startup (below) from a copy at the end of the .prg, where
 ;                the object tables and heap then go -- so the frames cost no
 ;                program memory.
+;                After the frames: [RawImage(UnderIoArea = true)] images,
+;                loaded at $0810 (the gap below the program, which the object
+;                tables only take over after startup) and moved up along
+;                with the frames -- they cost no program memory either.
 ;   $CC00-$CFFF  video matrix (Graphics_ColorMatrix; the sprite pointers are
 ;                its last 8 bytes, $CFF8)
 ;   below $CC00  sprite frames 64 and up, if any, loaded in place
@@ -59,6 +63,22 @@ PROGRAM_LIMIT = $d000
 .endif
 
 #start_at $1000
+
+; [RawImage(UnderIoArea = true)] images: loaded into the gap between the BASIC
+; start line and the program, moved under the I/O area at startup (below).
+.if IO_IMAGE_BYTES > 0
+.if GRAPHICS_HIGH
+IO_IMAGE_STORE = SPRITE_STORE_A + 64 * SPRITE_FRAMES_A
+.cerror IO_IMAGE_STORE + IO_IMAGE_BYTES > $e000, "[RawImage(UnderIoArea = true)]: the images (", IO_IMAGE_BYTES, " bytes) and the sprite frames do not fit under the I/O area ($D000-$DFFF)."
+* = $0810
+IoImage_Load
+#io_image_data
+.cerror * > $1000, "[RawImage(UnderIoArea = true)]: the images (", IO_IMAGE_BYTES, " bytes) do not fit in the load area $0810-$0FFF (2032 bytes)."
+* = $1000
+.else
+.error "[RawImage(UnderIoArea = true)] needs the high graphics layout: bitmap graphics without double buffering (Screen.SetDrawBuffer/SwapBuffers)."
+.endif
+.endif
 
 ; Banks out BASIC ROM -- safe here since the BASIC stub's SYS line has
 ; already done its one job of jumping into machine code, and gives
@@ -107,20 +127,24 @@ lda #<Graphics_RamIrq
 sta $fffe
 lda #>Graphics_RamIrq
 sta $ffff
-.if SPRITE_FRAMES_A > 0
+.if (SPRITE_FRAMES_A > 0) || (IO_IMAGE_BYTES > 0)
 ; Sprite frames 0-63 go to the RAM under the I/O area ($D000), which neither
 ; LOAD nor ordinary code can reach: copied here, once, with everything banked
 ; out ($01 = $04: RAM everywhere) and interrupts off, from the end of the
 ; loaded program (Sprite_InitData, below) -- memory that #initHeap then turns
 ; into the object tables and heap, so this must stay ahead of it. Whole
-; pages are copied; the tail of the last one is unused frames. Runs once
-; even if the program is RUN again: by then the source has been overwritten.
+; pages are copied; the tail of the last one is unused frames. Then the
+; under-I/O images, exactly, after the frames (so the tail of their last page
+; cannot overwrite them), from $0810, which the object tables take over.
+; Runs once even if the program is RUN again: by then the sources have been
+; overwritten.
 lda Sprite_Init_Done
 bne Sprite_Init_Skip
 inc Sprite_Init_Done
 sei
 lda #$04
 sta $01
+.if SPRITE_FRAMES_A > 0
 ldx #(SPRITE_FRAMES_A + 3) / 4
 ldy #0
 Sprite_Init_Copy
@@ -132,6 +156,30 @@ inc Sprite_Init_Copy+2
 inc Sprite_Init_Copy+5
 dex
 bne Sprite_Init_Copy
+.endif
+.if IO_IMAGE_BYTES > 0
+ldy #0
+.if IO_IMAGE_BYTES >= 256
+ldx #>IO_IMAGE_BYTES              ; whole pages
+IoImage_Copy
+lda IoImage_Load,y
+sta IO_IMAGE_STORE,y
+iny
+bne IoImage_Copy
+inc IoImage_Copy+2
+inc IoImage_Copy+5
+dex
+bne IoImage_Copy
+.endif
+.if (IO_IMAGE_BYTES & $ff) != 0
+IoImage_Copy_Tail                 ; the rest
+lda IoImage_Load + (IO_IMAGE_BYTES & $ff00),y
+sta IO_IMAGE_STORE + (IO_IMAGE_BYTES & $ff00),y
+iny
+cpy #<IO_IMAGE_BYTES
+bne IoImage_Copy_Tail
+.endif
+.endif
 lda #$06
 sta $01
 cli

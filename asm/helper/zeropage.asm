@@ -195,6 +195,10 @@ zp_lz_off_low      = zp_gfx_dx_low     ; $0E  offset of the last match (kept for
 zp_lz_off_high     = zp_gfx_dx_high    ; $0F
 zp_lz_len          = zp_gfx_dy         ; $10  match length
 zp_img_flags       = zp_gfx_dy_high    ; $11  which planes are still to come
+; Image_Zx_Decode (the ZX0 decoder): the zp_lz_* pointers above, plus
+zp_zx_len_low      = zp_gfx_sx         ; $12  Elias gamma value: a length or the offset's high part
+zp_zx_len_high     = zp_gfx_sy         ; $13
+zp_zx_bits         = zp_gfx_err_low    ; $14  bit buffer: the bits still to come, then a 1
 
 ; NOT aliased to zp_gfx_radius: DrawCircle needs radius and filled live at
 ; the same time (unlike DrawRectangle, which has no radius), so this gets

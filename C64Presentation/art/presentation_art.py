@@ -689,16 +689,15 @@ def flatten_horns(im):
 
 # --- Pictures on the disk -------------------------------------------------------
 
-# Assets loaded from the deck's disk with C64.Disk.Load (art/ArtDisk.cs)
-# instead of being embedded: the same compressed bytes DrawImage reads, one
-# file each in art/build/disk/<name>.bin. ../disk.txt puts them on the .d64.
-# The one RAM buffer they load into is reserved by picture_buffer.asm (the
-# deck) or picture_buffer_all.asm (the art and gallery scenes, which also
-# show the Catacombs shots); Assets.cs embeds one of them. Each is sized by
-# 64tass at build time for the largest file it can hold (len(binary(..))),
+# The Catacombs shots, which only the art and gallery scenes show (the deck
+# itself loads nothing: its pictures are embedded, see Assets.cs), are loaded
+# from the disk with C64.Disk.Load (art/ArtDisk.cs): the same compressed
+# bytes DrawImage reads, one file each in art/build/disk/<name>.bin.
+# ../disk.txt puts them on the .d64. The one RAM buffer they load into is
+# reserved by picture_buffer.asm, which Assets.cs embeds in those scenes. It
+# is sized by 64tass at build time for the largest file (len(binary(..))),
 # so a re-made picture resizes the buffer with no constant to update.
-DISK_PICTURES = ["shot_room", "shot_title", "shot_boss", "title"]
-DECK_DISK_PICTURES = ["room", "title"]          # what the deck itself loads (room: make_room.py)
+DISK_PICTURES = ["shot_room", "shot_title", "shot_boss"]
 DISK_OUT = os.path.join(OUT, "disk")
 BUFFER_LABEL = "buf_Picture"
 # From the generated asm's folder (asm/presentation, where data.asm is
@@ -725,8 +724,7 @@ def write_disk_files(res):
         with open(os.path.join(DISK_OUT, name + ".bin"), "wb") as f:
             f.write(payload)
         largest = max(largest, len(payload))
-    write_buffer(os.path.join(OUT, "picture_buffer.asm"), DECK_DISK_PICTURES)
-    write_buffer(os.path.join(OUT, "picture_buffer_all.asm"), DISK_PICTURES + ["room"])
+    write_buffer(os.path.join(OUT, "picture_buffer.asm"), DISK_PICTURES)
     return largest
 
 

@@ -71,6 +71,16 @@ crop=None, base=None, planes="bmc", preview=None, strict=False, quiet=False)`.
   40x21 backdrop is 8400 -> 2118 bytes; a flat hi-res panel frame 1440 -> 93.
   Random-looking dither compresses worst; repeated patterns and empty areas
   cost almost nothing.
+- **The compiler may store it smaller.** The tool's format ("LZ with
+  skips") is byte-aligned and fast to draw. When a `[RawImage]` is embedded,
+  the compiler re-encodes each plane as ZX0 (a bit-oriented format, after
+  Einar Saukas' ZX0) where that is smaller: 20-30% on pictures. ZX0 cannot
+  skip cells, so this only happens for planes the image writes in one run:
+  full-width images without transparent cells. The generated `data.asm`
+  shows both sizes above each image ("3228 bytes, 2523 with ZX0"). The ZX0
+  decoder (about 220 bytes) is only linked when an image uses it. ZX0 draws
+  about half as fast; `FastDecode = true` on the attribute keeps the tool's
+  stream for a picture drawn often while the program runs.
 
 ### Sprites: `tools/c64spr.py`
 
@@ -115,6 +125,14 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
   instant.
 - The vector calls (`DrawLine`, `DrawRectangle`, `DrawBitmap`...) still work
   on top of an image; they change pixels, not cell colours.
+- **Under the I/O area.** `[RawImage(..., UnderIoArea = true)]` keeps an
+  image out of program memory: it loads into the gap below the program
+  ($0810-$0FFF, 2032 bytes for all such images together) and is copied into
+  the RAM under the I/O area at startup, after the sprite frames
+  ($D000 + 64 per frame, up to $DFFF). `DrawImage` reads it with all RAM
+  banked in, so it must not have a colour RAM plane: hi-res images, or
+  multicolour ones converted with `--planes bm` (set the colour RAM with
+  `SetCellColors`). The build checks both limits.
 - Images can also live on the program's disk instead of in memory:
   `C64.Disk.Load("name", buffer)` (KERNAL LOAD, secondary address 0) puts
   a file into RAM the program reserves, e.g. a `[RawAssembly]` `.fill`
@@ -254,7 +272,7 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
 | ...-$CBFF | with `DrawText`: the other four object tables (1024 bytes), then 56 bytes of string buffers, then the heap; without `DrawText` all tables and the locals stack are below $1000 and only the 56 bytes come first |
 | below $CC00 | sprite frames 65-112, if any (64 bytes each) |
 | $CC00-$CFE7 | video matrix (`Graphics_ColorMatrix`); sprite pointers at $CFF8 |
-| $D000-$DFFF | I/O; the RAM underneath holds sprite frames 1-64 |
+| $D000-$DFFF | I/O; the RAM underneath holds sprite frames 1-64, then `UnderIoArea` images |
 | $D800-$DBE7 | colour RAM |
 | $E000-$FF3F | bitmap (`Graphics_Bitmap`), RAM under the KERNAL ROM |
 
@@ -278,7 +296,7 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
 - Sprite frames 1-64 are free: they load at the end of the program and are
   copied under the I/O area at startup; the object tables and heap then
   reuse that space. (The loaded file must still end below $CC00, which the
-  build checks.)
+  build checks.) So are `UnderIoArea` images, which load at $0810.
 - The bitmap is not in the .prg and is not readable from C#
   (`C64.GetMemory` sees the ROM there); writes work. The drawing routines
   bank the ROM out themselves, with interrupts left on.
@@ -292,6 +310,8 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
 |---|---|
 | High layout itself (interrupt trampoline, vector setup, sprite copy, ROM banking in each drawing call) | about 110; frees 9.4 KB |
 | `DrawImage` (155 of it the decompressor) | 299 |
+| ZX0 decoder, when an image uses it | about 220 |
+| `UnderIoArea` images: startup copy and banking in `DrawImage` | about 40 |
 | `SetCellColors` | 63 + 85 shared with `RemapCellColors` |
 | `RemapCellColors` | 109 + 85 shared |
 | `DrawText` (and the font copy) | 173 + 34 shared with the above |

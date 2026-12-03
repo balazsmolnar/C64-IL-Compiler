@@ -101,7 +101,8 @@ a C# program.
   hi-res, 1,718 B): "C# on the" in cyan, "Commodore 64", a cyan rule and
   the subtitle, the breadbox (A5) bottom left and a dark-grey card with two
   lines of syntax-coloured C#. It must move out of the `#if
-  SCENE_ART || ART_EXTRAS` block in `Assets.cs` (done: it is on the disk).
+  SCENE_ART || ART_EXTRAS` block in `Assets.cs` (done: embedded under the
+  I/O area).
   The subtitle ("Compiling .NET IL to 6502 machine code", Segoe UI 12 px)
   is Segoe's own hinted 1-bit render: drawn like the large lettering (4x,
   scaled down, 50% threshold) the thin tops of C, o, m, p, 6 and 0 fell
@@ -114,8 +115,8 @@ a C# program.
   the bubble's tail) on rows 20-21, line 1 Grey3, line 2 white. It is drawn once under black
   x-expanded sprites that step right with the cursor, so nothing is
   redrawn while it types (`Slides/Part1/TitleSlide.cs`; sprites from
-  `art/slides/make_caret.py`). `Program.Main` loads slide 8's picture from
-  the disk while the deck boots.
+  `art/slides/make_caret.py`). Slide 8's picture is embedded: the deck
+  needs no disk.
 - **Say:** "Before anything else: what you are looking at is not
   PowerPoint. This slide is a C# program, compiled to 6502 machine code and
   running on a Commodore 64. The rest of the talk is how."
@@ -413,8 +414,8 @@ Catacombs: 3,477 lines of C#
   torches lit). The arrow in the left margin points up at the split line.
 - **Alive (as built):** the picture is that room without characters,
   rendered by Catacombs' own `art/room_art.py` (room (5,3): moss theme,
-  doors north, west and south, a puddle; `art/slides/make_room.py`, on the
-  disk as `room`). Over it, until the last press: the torches flicker
+  doors north, west and south, a puddle; `art/slides/make_room.py`, embedded
+  as `img_Room`). Over it, until the last press: the torches flicker
   (Catacombs' four flame frames, a random one on alternating torches every
   fourth frame), and three of the game's characters move as hardware
   sprites with the game's frames and colours: the adventurer walks across
@@ -1534,7 +1535,7 @@ or full-screen; everything that shares rows with text is hi-res.
 
 | ID | What | Cells | Mode | Bytes | Slides | Status |
 |---|---|---|---|---|---|---|
-| title | Full-screen title: "C# on the Commodore 64", rule, subtitle, breadbox, C# code card | 40x25 | hi-res | 1,718 | 1 | built (extra); on the disk |
+| title | Full-screen title: "C# on the Commodore 64", rule, subtitle, breadbox, C# code card | 40x25 | hi-res | 1,718 | 1 | built (extra); embedded under the I/O area |
 | A1 | Catacombs room with the skeleton guardian, lit torches, no HUD | 40x21 | multicolour, split at 21 | 3,755 | 8 | built |
 | A5 | Commodore 64 breadbox | 18x8 | hi-res | 377 | 2 | built |
 | A6 | Six icons: chip "8", stack, object, GC arrows, `"A"`, picture frame | 3 x 3x3 | hi-res, pixels only | 0 | -- | built; none in the deck since slide 9 lost its topic row (`icon_gc`, `icon_string` stay declared for the art review build) |

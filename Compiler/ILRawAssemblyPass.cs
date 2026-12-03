@@ -24,8 +24,20 @@ namespace Compiler;
 // knows (Templates/ProgramEntry.asm): sprites.asm just defines the frame
 // counts, each sheet's labels relative to SPRITE_STORE_A/B, and two macros
 // holding the bytes, and the entry file expands them in the right place.
+// For the same reason sprites.asm also holds the images that live under the
+// I/O area ([RawImage(UnderIoArea = true)]: IO_IMAGE_BYTES, their labels
+// relative to IO_IMAGE_STORE, the io_image_data macro). data.asm ends with
+// IMAGE_ZX0, which tells asm/C64Graphics.asm to link the ZX0 decoder.
 class ILRawAssemblyPass : ICompilerPass
 {
+    // What the images need from the runtime and the entry file.
+    sealed class ImageStore
+    {
+        public bool Zx0;
+        public readonly List<byte> UnderIo = new();
+        public readonly StringWriter UnderIoLabels = new();
+    }
+
     public void Execute(CompilerContext context)
     {
         context.GlobalOutputFile.WriteLine(".include \"./data.asm\"");
@@ -46,6 +58,7 @@ class ILRawAssemblyPass : ICompilerPass
         // re-parsing the same file that many times would be wasted work.
         var spriteDocumentCache = new Dictionary<string, List<SptSprite>>();
         var bitmapCache = new Dictionary<string, byte[]>();
+        var images = new ImageStore();
 
         using (var outputFile = File.CreateText(Path.Combine(context.OutputDirectory, $"data.asm")))
         {
@@ -104,12 +117,15 @@ class ILRawAssemblyPass : ICompilerPass
                 }
                 else if (entry is RawImageAttribute imageAttr)
                 {
-                    WriteImageEntry(context, outputFile, imageAttr);
+                    WriteImageEntry(context, outputFile, imageAttr, images);
                 }
             }
+            // Every entry file includes data.asm (sprites.asm only the
+            // program one), so the decoder switch goes here.
+            outputFile.WriteLine($"IMAGE_ZX0 = {(images.Zx0 ? 1 : 0)}");
         }
 
-        WriteSpriteStore(context);
+        WriteSpriteStore(context, images);
 
         // Bitmap validation errors are collected (unlike RawAssembly/
         // RawSprite's own immediate-throw error paths above, a pre-existing
@@ -219,8 +235,9 @@ class ILRawAssemblyPass : ICompilerPass
     // A tools/c64img.py file: "C64I", version, mode, width and height in
     // cells, background colour, payload length (16 bit), payload. Only the
     // payload (a flags byte + one compressed stream per plane -- see
-    // Screen_DrawImage in asm/C64Graphics.asm) goes into the program.
-    private static void WriteImageEntry(CompilerContext context, StreamWriter outputFile, RawImageAttribute imageAttr)
+    // Screen_DrawImage in asm/C64Graphics.asm) goes into the program, with
+    // its planes re-encoded as ZX0 where that is smaller (ImageZx0.cs).
+    private static void WriteImageEntry(CompilerContext context, StreamWriter outputFile, RawImageAttribute imageAttr, ImageStore images)
     {
         const int HeaderLength = 11;
         byte[] data = ReadResource(context, "RawImage", imageAttr.Label, imageAttr.Resource);
@@ -243,9 +260,37 @@ class ILRawAssemblyPass : ICompilerPass
             AddAssetError(context, $"RawImage '{imageAttr.Label}': resource '{imageAttr.Resource}' is damaged (size {width}x{height} cells, {data.Length} bytes). Convert it again with tools/c64img.py.");
             return;
         }
-        outputFile.WriteLine($"; {width}x{height} cells, {(data[5] == 0 ? "multicolour" : "hi-res")}, {length} bytes");
+        byte[] payload = data.AsSpan(HeaderLength, length).ToArray();
+        int zx0Planes = 0;
+        try
+        {
+            if (!imageAttr.FastDecode)
+                payload = ImagePayload.Recompress(payload, out zx0Planes);
+        }
+        catch (Exception e) when (e is IndexOutOfRangeException || e is InvalidOperationException)
+        {
+            AddAssetError(context, $"RawImage '{imageAttr.Label}': resource '{imageAttr.Resource}' is damaged ({e.Message}). Convert it again with tools/c64img.py.");
+            return;
+        }
+        string description = $"{width}x{height} cells, {(data[5] == 0 ? "multicolour" : "hi-res")}, {length} bytes" +
+            (zx0Planes != 0 ? $", {payload.Length} with ZX0" : "");
+        images.Zx0 |= zx0Planes != 0;
+
+        if (imageAttr.UnderIoArea)
+        {
+            if ((payload[0] & 4) != 0)
+            {
+                AddAssetError(context, $"RawImage '{imageAttr.Label}': an image under the I/O area (UnderIoArea = true) cannot have a colour RAM plane: Screen.DrawImage reads it with the I/O area, and so the colour RAM, banked out. Use a hi-res image, or convert it with --planes bm and set the colour RAM with Screen.SetCellColors.");
+                return;
+            }
+            images.UnderIoLabels.WriteLine($"; {description}");
+            images.UnderIoLabels.WriteLine($"img_{imageAttr.Label} = IO_IMAGE_STORE + {images.UnderIo.Count}");
+            images.UnderIo.AddRange(payload);
+            return;
+        }
+        outputFile.WriteLine($"; {description}");
         outputFile.WriteLine($"img_{imageAttr.Label}:");
-        WriteBytes(outputFile, data, HeaderLength, length);
+        WriteBytes(outputFile, payload, 0, payload.Length);
     }
 
     // Frames 0..63 go to store A, the rest to store B (see RawSpritesAttribute
@@ -254,7 +299,7 @@ class ILRawAssemblyPass : ICompilerPass
     const int SpriteStoreAFrames = 64;
     const int SpriteStoreBFrames = 48;
 
-    private static void WriteSpriteStore(CompilerContext context)
+    private static void WriteSpriteStore(CompilerContext context, ImageStore images)
     {
         var sheets = context.Assembly.GetCustomAttributes(typeof(RawSpritesAttribute), false)
             .OfType<RawSpritesAttribute>().OrderBy(a => a.Order).ToList();
@@ -316,6 +361,12 @@ class ILRawAssemblyPass : ICompilerPass
         WriteBytes(output, storeB.ToArray(), 0, storeB.Count);
         output.WriteLine(".endm");
         output.Write(labels.ToString());
+
+        output.WriteLine($"IO_IMAGE_BYTES = {images.UnderIo.Count}");
+        output.WriteLine("io_image_data .macro");
+        WriteBytes(output, images.UnderIo.ToArray(), 0, images.UnderIo.Count);
+        output.WriteLine(".endm");
+        output.Write(images.UnderIoLabels.ToString());
     }
 
     private static object GetOrder(object entry) => entry switch

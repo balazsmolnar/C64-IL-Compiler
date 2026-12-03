@@ -84,6 +84,8 @@ Flag_Screen_MirrorCells = 1
 Flag_Screen_MirrorCellColors = 1
 Flag_Screen_SetScrollX = 1
 GRAPHICS_HIGH = 1
+IMAGE_ZX0 = 1
+IO_IMAGE_BYTES = 1
 Graphics_ColorMatrix = ${Matrix:x4}
 Graphics_Bitmap = ${Bitmap:x4}
 * = $1000
@@ -95,9 +97,9 @@ Harness_DrawImage
     pha
     lda Harness_Args+1
     pha
-    lda #>${ImageData:x4}
+    lda Harness_Args+3      ; the image's address, 16 bit: high byte first
     pha
-    lda #<${ImageData:x4}
+    lda Harness_Args+2
     pha
     jsr Screen_DrawImage
     brk
@@ -270,22 +272,126 @@ Harness_End
     {
         Assert.That(cases.Count, Is.GreaterThan(8));
         for (int index = 0; index < cases.Count; index++)
+            DrawAndCheck(cases[index], cases[index].Payload, ImageData, index);
+    }
+
+    // Draws `payload` (stored at `address`) the way case `c` says, and checks
+    // every plane. Returns the values $01 had whenever the decoder fetched a
+    // stream byte (Image_Lz_GetByte, which every stream read but literal
+    // copies goes through).
+    HashSet<byte> DrawAndCheck(ImageCase c, byte[] payload, int address, int index)
+    {
+        emulator = new Emulator();
+        emulator.LoadPrg(prgPath);
+        Fill(Bitmap, 8000, 0xA5);
+        Fill(Matrix, 1000, 0x5A);
+        Fill(ColorRam, 1000, 0x05);
+        emulator.SetMemory(address, payload);
+        emulator.SetMemory(Label("Harness_Args"), (byte)c.X, (byte)c.Y, (byte)(address & 0xFF), (byte)(address >> 8));
+        int fetch = Label("Image_Lz_GetByte");
+        var ports = new HashSet<byte>();
+        emulator.SetProgramCounter(Label("Harness_DrawImage"));
+        var halted = false;
+        for (long step = 0; step < 20_000_000 && !halted; step++)
+        {
+            if (emulator.ProgramCounter == fetch)
+                ports.Add(emulator.GetMemory(1));
+            halted = !emulator.StepOne();
+        }
+        Assert.That(halted, Is.True, $"case {index}: DrawImage did not finish");
+
+        AssertPlane("bitmap", Bitmap, 8000, c.BitmapBytes, 0xA5, 0xFF, index);
+        AssertPlane("matrix", Matrix, 1000, c.MatrixBytes, 0x5A, 0xFF, index);
+        // Colour RAM holds 4 bits per cell; the decoder may write junk above them.
+        AssertPlane("colour RAM", ColorRam, 1000, c.ColourBytes, 0x05, 0x0F, index);
+        Assert.That(emulator.GetMemory(1) & 7, Is.EqualTo(6), $"case {index}: the KERNAL ROM must be banked back in afterwards");
+        return ports;
+    }
+
+    [Test]
+    public void DrawImage_Decodes_Zx0_Planes_As_The_Compiler_Writes_Them()
+    {
+        // The same images, run through the compiler's re-encoding
+        // (Compiler/ImageZx0.cs): contiguous planes become ZX0 where smaller.
+        int zx0Planes = 0;
+        for (int index = 0; index < cases.Count; index++)
+        {
+            var payload = Compiler.ImagePayload.Recompress(cases[index].Payload, out int zx0);
+            zx0Planes += System.Numerics.BitOperations.PopCount((uint)zx0);
+            DrawAndCheck(cases[index], payload, ImageData, index);
+        }
+        Assert.That(zx0Planes, Is.GreaterThan(5), "the test images must make the compiler pick ZX0 for some planes");
+    }
+
+    [Test]
+    public void DrawImage_Zx0_Handles_Long_Copies_Far_Offsets_And_Literal_Runs()
+    {
+        // A full-screen hi-res image: a 3000-byte empty band (copies longer
+        // than a page), a block repeated 4000 bytes later (offsets with
+        // several high-part bits) and a band of noise (long literal runs).
+        var rnd = new Random(3);
+        var bitmap = new byte[8000];
+        rnd.NextBytes(bitmap);
+        Array.Fill(bitmap, (byte)0, 1000, 3000);
+        Array.Copy(bitmap, 200, bitmap, 4200, 600);
+        var matrix = Enumerable.Range(0, 1000).Select(i => (byte)(0x10 + i / 100)).ToArray();
+        var payload = new List<byte> { 0x03 };
+        payload.AddRange(LiteralStream(bitmap));
+        payload.AddRange(LiteralStream(matrix));
+        var zx0Payload = Compiler.ImagePayload.Recompress(payload.ToArray(), out int zx0);
+        Assert.That(zx0, Is.EqualTo(0x18));
+
+        var c = new ImageCase
+        {
+            X = 0, Y = 0, Cols = 40, Rows = 25,
+            BitmapBytes = Enumerable.Range(0, 8000).ToDictionary(i => i, i => bitmap[i]),
+            MatrixBytes = Enumerable.Range(0, 1000).ToDictionary(i => i, i => matrix[i]),
+            ColourBytes = new Dictionary<int, byte>(),
+        };
+        DrawAndCheck(c, zx0Payload, 0x5000, 0);
+    }
+
+    [Test]
+    public void DrawImage_Reads_An_Image_Under_The_Io_Area_With_All_Ram_Banked_In()
+    {
+        // [RawImage(UnderIoArea = true)]: the stream sits at $D000-$DFFF.
+        // SimpleEmulator does not model the I/O chips, so what is checked is
+        // the banking: every stream byte is fetched with $01 = $04 (RAM
+        // everywhere), never with the I/O area (or the KERNAL) in.
+        int checkedCases = 0;
+        for (int index = 0; index < cases.Count; index++)
         {
             var c = cases[index];
-            emulator = new Emulator();
-            emulator.LoadPrg(prgPath);
-            Fill(Bitmap, 8000, 0xA5);
-            Fill(Matrix, 1000, 0x5A);
-            Fill(ColorRam, 1000, 0x05);
-            emulator.SetMemory(ImageData, c.Payload);
-            Run("Harness_DrawImage", (byte)c.X, (byte)c.Y);
-
-            AssertPlane("bitmap", Bitmap, 8000, c.BitmapBytes, 0xA5, 0xFF, index);
-            AssertPlane("matrix", Matrix, 1000, c.MatrixBytes, 0x5A, 0xFF, index);
-            // Colour RAM holds 4 bits per cell; the decoder may write junk above them.
-            AssertPlane("colour RAM", ColorRam, 1000, c.ColourBytes, 0x05, 0x0F, index);
-            Assert.That(emulator.GetMemory(1) & 7, Is.EqualTo(6), $"case {index}: the KERNAL ROM must be banked back in afterwards");
+            // A colour RAM plane needs the I/O area. And the emulator's
+            // memory is flat: a stream must end below $D800, the colour RAM.
+            if ((c.Payload[0] & 4) != 0 || c.Payload.Length > 0x800)
+                continue;
+            foreach (var payload in new[] { c.Payload, Compiler.ImagePayload.Recompress(c.Payload, out _) })
+            {
+                var ports = DrawAndCheck(c, payload, 0xD000, index);
+                Assert.That(ports, Is.EquivalentTo(new byte[] { 0x04 }), $"case {index}: $01 while reading the stream");
+            }
+            checkedCases++;
         }
+        Assert.That(checkedCases, Is.GreaterThan(1));
+
+        // An image anywhere else is read with the KERNAL out and I/O in.
+        var ordinary = DrawAndCheck(cases[0], cases[0].Payload, ImageData, 0);
+        Assert.That(ordinary, Is.EquivalentTo(new byte[] { 0x05 }));
+    }
+
+    // A c64img.py stream of literal runs only.
+    static List<byte> LiteralStream(byte[] data)
+    {
+        var s = new List<byte>();
+        for (int i = 0; i < data.Length; i += 63)
+        {
+            int n = Math.Min(63, data.Length - i);
+            s.Add((byte)n);
+            s.AddRange(data.Skip(i).Take(n));
+        }
+        s.Add(0);
+        return s;
     }
 
     [Test]

@@ -4,11 +4,10 @@ Slide 8's living Catacombs room (Slides/Part1/BuiltWithThisSlide.cs), made
 with Catacombs' own art code, which stays read-only (nothing is written
 under Catacombs/):
 
-    art/build/disk/room.bin        the room the guardian holds, (5,3) in
+    art/build/room.img             the room the guardian holds, (5,3) in
                                    Catacombs/Maze.cs: moss theme, doors north,
                                    west and south, a puddle; no characters.
-                                   40x21 multicolour, on the deck's disk
-                                   (disk.txt "room"), loaded into buf_Picture
+                                   40x21 multicolour, embedded (Assets.cs)
     art/build/room_flame0..3.img   the torch flame frames (2x2 cells; drawn
                                    at FLAME_CELLS, the same for both torches),
                                    all the same size: the slide steps from one
@@ -33,7 +32,6 @@ import c64img       # noqa: E402
 import room_art     # noqa: E402
 
 OUT = os.path.join(HERE, "..", "build")
-DISK = os.path.join(OUT, "disk")
 
 # chars_mc.spr frame numbers (Catacombs/Sprites.cs, class Frame), in the
 # order the slide's sheet keeps them (BuiltWithThisSlide.cs, class Cast).
@@ -58,12 +56,8 @@ def convert(grid, name, crop=None):
 
 
 def main():
-    os.makedirs(DISK, exist_ok=True)
     room = room_art.render(room_art.Cfg(north=1, west=1, south=True, props=("puddle",)))
-    payload = convert(room, "room")
-    os.remove(os.path.join(OUT, "room.img"))        # only the disk file is used
-    with open(os.path.join(DISK, "room.bin"), "wb") as f:
-        f.write(payload)
+    convert(room, "room")
 
     cx, cy = room_art.FLAME_CELLS[0]
     sizes = set()

@@ -1,16 +1,19 @@
+#if SCENE_ART || SCENE_DISK || SCENE_ENGINE
 using C64Lib;
 
 namespace C64Presentation;
 
-/// <summary>The pictures that live on the deck's disk (disk.txt), not in the program.</summary>
+/// <summary>
+/// The pictures that live on the deck's disk (disk.txt), not in the program:
+/// the Catacombs shots, which only the art, disk and gallery scenes show. The
+/// deck itself loads nothing (its pictures are embedded, see Assets.cs).
+/// </summary>
 public enum DiskPicture : uint
 {
     None,
     ShotRoom,
     ShotTitle,
     ShotBoss,
-    Room,       // the guardian's room without its characters (art/slides/make_room.py)
-    Title,      // the cover (Master.Cover)
 }
 
 /// <summary>
@@ -44,8 +47,7 @@ static class ArtDisk
     {
         DiskPicture.ShotRoom => "shotroom",
         DiskPicture.ShotTitle => "shottitle",
-        DiskPicture.Room => "room",
-        DiskPicture.Title => "title",
         _ => "shotboss",
     };
 }
+#endif

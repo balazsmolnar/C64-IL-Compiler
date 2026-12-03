@@ -145,13 +145,14 @@ namespace SimpleEmulator
             // only that a wait-for-line loop sees every line go by, in
             // order. Only operand reads of the running program count (not
             // GetMemory, which the debugger and tests use), so inspecting
-            // memory never moves the beam.
-            if (address == 0xd012)
+            // memory never moves the beam. With LORAM and HIRAM both 0
+            // ($01 = $00/$04: RAM everywhere) $D000-$DFFF is plain RAM.
+            if (ioMapped && address == 0xd012)
             {
                 rasterLine = (rasterLine + 1) % RasterLines;
                 return (byte)rasterLine;
             }
-            if (address == 0xd011)
+            if (ioMapped && address == 0xd011)
                 return (byte)((memory[0xd011] & 0x7f) | (rasterLine >= 256 ? 0x80 : 0));
 
             return ReadByte(address);
@@ -173,6 +174,9 @@ namespace SimpleEmulator
         // project's own code never sets CHAREN to anything but 1 anyway.
         private bool basicRomMapped = true;
         private bool kernalRomMapped = true;
+        // The I/O area (only the raster registers are modelled) is out
+        // when LORAM and HIRAM are both 0.
+        private bool ioMapped => basicRomMapped || kernalRomMapped;
 
         // The only place ROM banking actually matters: reads of $a000-$bfff/
         // $e000-$ffff return the corresponding ROM image's bytes while

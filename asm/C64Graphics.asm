@@ -51,6 +51,14 @@ GRAPHICS_DOUBLE_BUFFER = 0
 ; underneath the KERNAL ROM ($E000) and the VIC looks at bank 3. Harnesses and
 ; the unit test entry keep the old low layout, hence this default.
 GRAPHICS_HIGH = 0
+; Screen.DrawImage's decoders. IMAGE_ZX0 = 1 links Image_Zx_Decode: the
+; compiler sets it (sprites.asm) when an embedded [RawImage] has a ZX0 plane
+; (Compiler/ImageZx0.cs). IO_IMAGE_BYTES: how many bytes of [RawImage(
+; UnderIoArea = true)] data live under the I/O area (ProgramEntry.asm puts
+; them there); when not 0, DrawImage reads a stream at $D000-$DFFF with the
+; I/O area banked out.
+IMAGE_ZX0 = 0
+IO_IMAGE_BYTES = 0
 .endweak
 
 ; ===========================================================================
@@ -2772,9 +2780,18 @@ Screen_SetScrollX_Done:
 ; Screen.DrawImage(x, y, image): decompresses an image made by
 ; tools/c64img.py ([assembly: RawImage]) onto the screen, its top-left cell at
 ; column x, row y. The data is a flags byte (bit 0 bitmap, bit 1 matrix,
-; bit 2 colour RAM: which planes follow) and then one compressed stream per
-; plane, each decoded straight into its destination by Image_Lz_Decode.
+; bit 2 colour RAM: which planes follow; bit 3 / 4 / 5: that plane's stream
+; is ZX0, else "LZ with skips") and then one compressed stream per plane,
+; each decoded straight into its destination. c64img.py writes LZ; the
+; compiler re-encodes planes as ZX0 where that is smaller (Compiler/
+; ImageZx0.cs) and then sets IMAGE_ZX0, which links Image_Zx_Decode.
 ; Always draws into buffer 0 (it does not follow Screen.SetDrawBuffer).
+;
+; Runs with the KERNAL ROM banked out ($01 = $05), so matches can read back
+; the bitmap they just wrote. An image under the I/O area ([RawImage(
+; UnderIoArea = true)], only compiled in when a program has one) is read with
+; all RAM banked in ($01 = $04): it has no colour RAM plane, which would need
+; the I/O area (the compiler refuses one).
 ; ---------------------------------------------------------------------------
 .if Flag_Screen_DrawImage
 .cerror (<Graphics_Bitmap) != 0, "Graphics_Bitmap must be page aligned"
@@ -2784,6 +2801,17 @@ Screen_DrawImage:
     #stack_pull_int zp_cell_y
     #stack_pull_int zp_cell_x
     jsr Cells_ComputeIndex
+.if GRAPHICS_HIGH && (IO_IMAGE_BYTES > 0)
+    ldx #$05                      ; KERNAL out, I/O in
+    lda zp_lz_src_high
+    and #$f0
+    cmp #$d0
+    bne +
+    dex                           ; $04: the stream is under the I/O area
++   stx $01
+.else
+    #gfx_ram_on                   ; matches read back what was just written
+.endif
     jsr Image_Lz_GetByte
     sta zp_img_flags
 
@@ -2803,9 +2831,7 @@ Screen_DrawImage:
     clc
     adc #>Graphics_Bitmap
     sta zp_lz_dst_high
-    #gfx_ram_on                   ; matches read back what was just written
-    jsr Image_Lz_Decode
-    #gfx_ram_off
+    jsr Image_DecodePlane
 Screen_DrawImage_NoBitmap:
 
     lsr zp_img_flags
@@ -2817,7 +2843,7 @@ Screen_DrawImage_NoBitmap:
     lda zp_cell_index_high
     adc #>Graphics_ColorMatrix
     sta zp_lz_dst_high
-    jsr Image_Lz_Decode
+    jsr Image_DecodePlane
 Screen_DrawImage_NoMatrix:
 
     lsr zp_img_flags
@@ -2828,9 +2854,161 @@ Screen_DrawImage_NoMatrix:
     clc
     adc #$d8
     sta zp_lz_dst_high
-    jsr Image_Lz_Decode
+    jsr Image_DecodePlane
 Screen_DrawImage_Done:
+    #gfx_ram_off
     #stack_return_to_saved_address zp_tmp1_low
+
+.if IMAGE_ZX0
+; Decodes the plane whose "present" bit was just shifted out of zp_img_flags:
+; its "ZX0" bit (flags bit 3, 4 or 5) is now bit 2.
+Image_DecodePlane:
+    lda zp_img_flags
+    and #4
+    bne Image_Zx_Decode
+    jmp Image_Lz_Decode
+
+; Decodes one ZX0 stream (format: see Compiler/ImageZx0.cs). In: zp_lz_src
+; (stream), zp_lz_dst. Out: zp_lz_src just past the stream. Destroys A, X,
+; Y, zp_lz_*, zp_zx_*.
+Image_Zx_Decode:
+    lda #$80                      ; empty bit buffer: only its end marker
+    sta zp_zx_bits
+    lda #1                        ; the last offset starts at 1
+    sta zp_lz_off_low
+    lda #0
+    sta zp_lz_off_high
+Image_Zx_Literals:
+    jsr Image_Zx_Gamma
+    lda zp_lz_src_low             ; copy from the stream itself
+    sta zp_lz_match_low
+    lda zp_lz_src_high
+    sta zp_lz_match_high
+    jsr Image_Zx_Copy
+    lda zp_lz_match_low
+    sta zp_lz_src_low
+    lda zp_lz_match_high
+    sta zp_lz_src_high
+    jsr Image_Zx_Bit
+    bcs Image_Zx_NewOffset
+    jsr Image_Zx_Gamma            ; copy from the last offset
+Image_Zx_Match:                   ; copy zp_zx_len bytes from dst - offset
+    lda zp_lz_dst_low
+    sec
+    sbc zp_lz_off_low
+    sta zp_lz_match_low
+    lda zp_lz_dst_high
+    sbc zp_lz_off_high
+    sta zp_lz_match_high
+    jsr Image_Zx_Copy
+    jsr Image_Zx_Bit
+    bcc Image_Zx_Literals
+Image_Zx_NewOffset:
+    jsr Image_Zx_Gamma            ; (offset - 1) / 128 + 1; 256 ends the stream
+    lda zp_zx_len_high
+    bne Image_Zx_Done
+    ldx zp_zx_len_low
+    dex
+    txa
+    lsr
+    sta zp_lz_off_high
+    lda #0
+    ror                           ; bit 7 of (offset - 1)
+    sta zp_lz_off_low
+    jsr Image_Lz_GetByte          ; ((offset - 1) % 128) * 2 + the length's first bit
+    lsr                           ; C = that bit
+    ora zp_lz_off_low
+    sta zp_lz_off_low
+    inc zp_lz_off_low             ; + 1 (inc leaves C alone)
+    bne +
+    inc zp_lz_off_high
++   jsr Image_Zx_Gamma_C          ; length - 1
+    inc zp_zx_len_low
+    bne Image_Zx_Match
+    inc zp_zx_len_high
+    bne Image_Zx_Match            ; always
+Image_Zx_Done:
+    rts
+
+; Out: zp_zx_len = an Elias gamma value (1, then while the next bit is 0:
+; value * 2 + the bit after it). Image_Zx_Gamma_C takes the first bit from C.
+; Most of the decoder's time is spent here: the bit reads are in line.
+Image_Zx_Gamma:
+    #zx_bit
+Image_Zx_Gamma_C:
+    lda #1
+    sta zp_zx_len_low
+    lda #0
+    sta zp_zx_len_high
+    bcs Image_Zx_Gamma_Done
+Image_Zx_Gamma_Loop:
+    #zx_bit
+    rol zp_zx_len_low
+    rol zp_zx_len_high
+    #zx_bit
+    bcc Image_Zx_Gamma_Loop
+Image_Zx_Gamma_Done:
+    rts
+
+; C = the next bit. A bit byte is fetched when the last one is used up:
+; zp_zx_bits holds the bits still to come followed by a 1 end marker.
+; Destroys A and Y when it fetches.
+zx_bit .macro
+    asl zp_zx_bits
+    bne +
+    jsr Image_Zx_Refill
++
+.endm
+
+Image_Zx_Bit:
+    #zx_bit
+    rts
+
+Image_Zx_Refill:
+    jsr Image_Lz_GetByte          ; carry is set: it becomes the end marker
+    rol
+    sta zp_zx_bits
+    rts
+
+; Copies zp_zx_len (1-65535) bytes from (zp_lz_match) to (zp_lz_dst),
+; forwards, and advances both pointers past them. Destroys A, X, Y.
+Image_Zx_Copy:
+    ldy #0
+    ldx zp_zx_len_high
+    beq Image_Zx_Copy_Tail
+-   lda (zp_lz_match_low),y
+    sta (zp_lz_dst_low),y
+    iny
+    bne -
+    inc zp_lz_match_high
+    inc zp_lz_dst_high
+    dex
+    bne -
+Image_Zx_Copy_Tail:
+    ldx zp_zx_len_low
+    beq Image_Zx_Copy_Done
+-   lda (zp_lz_match_low),y
+    sta (zp_lz_dst_low),y
+    iny
+    dex
+    bne -
+    tya
+    clc
+    adc zp_lz_dst_low
+    sta zp_lz_dst_low
+    bcc +
+    inc zp_lz_dst_high
++   tya
+    clc
+    adc zp_lz_match_low
+    sta zp_lz_match_low
+    bcc Image_Zx_Copy_Done
+    inc zp_lz_match_high
+Image_Zx_Copy_Done:
+    rts
+.else
+Image_DecodePlane = Image_Lz_Decode
+.endif
 
 ; Decodes one stream (format: see tools/c64img.py, "LZ with skips").
 ;   $00            end

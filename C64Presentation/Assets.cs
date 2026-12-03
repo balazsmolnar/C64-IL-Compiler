@@ -6,24 +6,34 @@ using C64Lib;
 //     C64.Screen.DrawImage(column, row, C64Address.FromLabel("img_<Label>"));
 // Bytes = what the image adds to the program (the compressed payload).
 
-// --- The storyboard's asset list (round 5): about 6.3 KB ------------------
+// --- The storyboard's asset list (round 5) --------------------------------
+// The deck needs no disk: every picture it shows is in the program. The
+// compiler stores a full-width picture's planes as ZX0 (the "with ZX0" size
+// in the generated data.asm), so the sizes below are what c64img.py reports,
+// not always what the program holds.
 
-// The title picture (opens the deck, slide 1; 40x25 hires, 1718 bytes) is a
-// file on the deck's disk too: Master.Cover loads it into buf_Picture.
+// The title picture (opens the deck, slide 1; 40x25 hires, 1718 bytes, 1247
+// with ZX0) lives under the I/O area: loaded below the program and moved to
+// $D000-$DFFF (after the sprite frames) at startup, so it takes no program
+// memory. Master.Cover draws it.
+[assembly: RawImage(Resource = "title.img", Label = "Title", UnderIoArea = true)]
+// Slide 8's Catacombs room (art/slides/make_room.py; 40x21 mc, 3695 bytes,
+// 2927 with ZX0). Not in the scenes without the deck's slides, which need
+// the room for the disk's picture buffer instead.
+#if !(SCENE_ART || SCENE_DISK || SCENE_ENGINE)
+[assembly: RawImage(Resource = "room.img", Label = "Room")]
+#endif
 
 // The three Catacombs shots (9,073 bytes) are files on the deck's disk
-// (disk.txt), not part of the program: ArtDisk.Load(DiskPicture.X) loads one
-// into a single shared buffer and returns its address for DrawImage. The
-// buffer is sized by 64tass for the largest file that build can load
-// (art/presentation_art.py writes both buffer files): the deck loads only
-// the room and the cover, the art and gallery scenes the shots as well.
+// (disk.txt) that only the art, disk and gallery scenes show:
+// ArtDisk.Load(DiskPicture.X) loads one into a single shared buffer (sized
+// by 64tass for the largest file, art/presentation_art.py writes it) and
+// returns its address for DrawImage.
 //   A1 ShotRoom   40x21 mc  3755  DrawImage(0, 0, ..), split at 21 (art scenes, gallery)
 //   A2 ShotTitle  36x18 mc  2748  DrawImage(2, 3, ..), full screen (art scenes)
 //   A3 ShotBoss   40x15 mc  2570  DrawImage(0, 0, ..), split at 15 (art scenes, gallery)
 #if SCENE_ART || SCENE_DISK || SCENE_ENGINE
-[assembly: RawAssembly(Resource = "picture_buffer_all.asm")]               // buf_Picture  3755
-#else
-[assembly: RawAssembly(Resource = "picture_buffer.asm")]                   // buf_Picture  3695 (the room)
+[assembly: RawAssembly(Resource = "picture_buffer.asm")]                   // buf_Picture  3755
 #endif
 // A5 the C64 breadbox, hi-res (slide 3)
 [assembly: RawImage(Resource = "breadbox.img", Label = "Breadbox")]        // 18x8 hires   377

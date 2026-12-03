@@ -59,7 +59,7 @@ sealed class BuiltWithThisSlide : Slide
             new TextElement { X = Facts, Y = Top, Text = "Catacombs: 3,477 lines of C#" },
             new TextElement { X = Facts, Y = Bottom, Text = "61 rooms, 10,478 bytes still free" },
         ];
-        Deck.Picture(ArtDisk.Load(DiskPicture.Room), 0, 0, Split);
+        Deck.Picture(C64Address.FromLabel("img_Room"), 0, 0, Split);
         foreach (var element in band)
             element.Draw();
         uint shown = 0;

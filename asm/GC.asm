@@ -2,87 +2,75 @@
 
 ; SEI/PLP (not SEI/CLI) around the whole collection -- zero-page save/
 ; restore (asm/C64.asm's OnInterrupt) protects scratch *values*, not the
-; *consistency of heap contents mid-mutation*: sweepAndCompact physically
+; *consistency of heap contents mid-mutation*: the compaction physically
 ; moves objects, and an interrupt landing mid-move whose handler triggers
 ; another allocation or another GC.Collect() would walk/move objects
 ; through a half-moved heap regardless of zero-page protection. PLP (not
 ; a blind CLI) so this nests correctly if GC.Collect() is ever called from
 ; inside a compiled interrupt handler -- see floatBanking.asm's
 ; bank_in_basic_rom/bank_out_basic_rom for the identical reasoning.
+;
+; One routine, four phases in a row (each used only here, so they fall
+; through into each other instead of being called): mark, the sort table,
+; sort, sweep and compact.
 GC_Collect
     php
     sei
-    jsr trackObjects
-    jsr fillSortTable
-    jsr quicksort
-    jsr sweepAndCompact
-    plp
-    rts
 
-; finds all objects which can be reached from roots
-; Input: None
-; Output: None
-; Sets the high bit of root table if the object can be tracked
-trackObjects
+; ---- mark: finds all objects which can be reached from roots ----
+; Sets the high bit (the mark) of objTableRootCount for each of them. The
+; objects still to be followed are kept on the hardware stack, above a 0.
 
-    ; push 0 to stack, signal we reached the end of the algorithm
     lda #0
-    pha
+    pha                      ; the end of the walk
 
     lda #$80
-    sta objTableRootCount    ; mark NULL, don't need to track anymore
+    sta objTableRootCount    ; null: marked, so it is never followed
 
-    ; set initial track bit. 1 for roots, 0 for others. Push roots to the stack
+    ; 1 for roots, 0 for others; push the roots
     ldx #1
 -   lda objTableRootCount, X
-    and #$7f                 ; mask out track bit
-    beq +                    ; jump if root count is 0 (not a root)
-    ora #$80                 ; we found a root, set track bit
+    asl                      ; the mark out
+    beq +                    ; root count 0: not a root (and A = 0, unmarked)
+    sec
+    ror                      ; the count again, marked
     tay
     txa
-    pha                      ; push root to stack
+    pha                      ; a root: to be followed
     tya
 +   sta objTableRootCount, X
     inx
-    bne -                    ; repeat 0-255
+    bne -                    ; 1-255
 
-    ; pull object from stack
-    ; mark the track bit of all references
-l2  pla
-    beq endtrack                  ; end algorithm 
+    ; Pull an object and mark (and push) what its references point to:
+    ; its first objTableReferences bytes, taken from the last.
+markNext
+    pla
+    beq markDone             ; the end of the walk
     tax
-    lda objTableLow,X
-    sta zp_gc_track_ptr_low
-    lda objTableHigh,X
-    sta zp_gc_track_ptr_high
-    lda objTableReferences,X
-    sta zp_gc_track_refcount
-
-    ldy #0
--   cpy zp_gc_track_refcount
-    beq l2                        ; no refences, end this phase
-    lda (zp_gc_track_ptr_low), y
+    jsr resolveObjPtr        ; the object -> tmpPointer
+    ldy objTableReferences,X
+    beq markNext             ; no references
+-   dey
+    lda (tmpPointer), y
     tax
-    lda objTableRootCount, x      ; check if track bit already set for the reference (N flag = bit 7)
-    bmi +                         ; it is already set, nothing to do --> continue
-    ora #$80                      ; set track bit
+    lda objTableRootCount, x ; marked already? (N = bit 7)
+    bmi +                    ; yes: nothing to do
+    ora #$80                 ; mark it
     sta objTableRootCount, x
     txa
-    pha                           ; push to stack
-+   iny                           ; next reference
+    pha                      ; and follow it
++   tya
     bne -
-endtrack
-    rts
+    beq markNext
+markDone
 
-;
-; Creates a temp table with active objects at the end to the heap
-; To be able to sort
-; Y: Returns Size of the Table
-;
+; ---- the sort table ----
+; The live objects' handles, at the free end of the heap, ending with a 0;
+; Y = their count.
 
-fillSortTable:
-    ldx #0
-    ldy #0
+    tax                             ; A = 0 (the end of the walk)
+    tay
 -   inx                             ; 0th element (null) can be skipped
     beq +                           ; X wrapped: scanned all 255 slots, done
     lda objTableHigh,X              ; if the high part of the pointer is 0 the object is not used
@@ -91,210 +79,126 @@ fillSortTable:
     sta (heapPointer),Y
     iny
     bne -
-+   lda #0                          ; put a trailing 0, found all active objects
-    sta (heapPointer),Y             ; (must run on every exit, not just the Y-wrap case --
-    dey                             ;  Y can't realistically wrap since there are at most 255
-    rts                             ;  live slots, so this was previously unreachable)
++   txa                             ; (X = 0)
+    sta (heapPointer),Y             ; the trailing 0
 
-; LOW_INDEX/HIGH_INDEX/PARTITION_LOW_INDEX/PARTITION_HIGH_INDEX/PIVOT_LOW/
-; PIVOT_HIGH are defined in asm/helper/zeropage.asm, alongside every other
-; zero-page claim in the codebase -- see that file for why these bytes are
-; safe to share with the scratch-parameter bank used elsewhere.
-;
-; Sorts the sort table based on the pointer on the heap
-;
-quicksort:
+; ---- insertion sort: sorts the sort table by the objects' heap addresses ----
+; Allocation bumps heapPointer upwards and hands out the lowest free handle,
+; so the table (in handle order) is mostly in address order already, and
+; this takes little more than one pass over it. SORT_* are defined in
+; asm/helper/zeropage.asm, alongside every other zero-page claim in the
+; codebase -- see that file for why these bytes are safe to share with the
+; scratch-parameter bank used elsewhere.
 
-    cpy #0
-    beq end
-    ; push end signal to stack
-    lda #0
-    pha
-    ; low index to stack
-    pha
-    ; high index to stack
-    tya
-    pha
+    cpy #2
+    bcc sorted                      ; 0 or 1 objects: sorted
+    dey
+    sty SORT_LAST                   ; the last index
+    ldy #0
+    sty SORT_I
 
-start:                 ; start main loop
-    pla
-    beq end            ; reached end signal
-    sta HIGH_INDEX
-    pla
-    sta LOW_INDEX
-    jsr partition       ; partition, partition index in X
-    ; if parition_index > low_index
-    ; push (low_index, partition_index)
-    ;
-    ; partition_index (X) can legitimately come back as LOW_INDEX-1, not
-    ; just LOW_INDEX -- that's what "everything in this range already
-    ; belongs on or after the pivot" looks like (e.g. the pivot itself was
-    ; the smallest element seen). The original `cpx LOW_INDEX; beq +` only
-    ; skipped the push on EXACT equality, so that X==LOW_INDEX-1 case fell
-    ; through and pushed the INVERTED, empty range [LOW_INDEX, LOW_INDEX-1]
-    ; -- start: would later pull that same range back off the stack, call
-    ; partition on it again, and (partition's own pivot-index math having
-    ; no defined behavior for LOW>HIGH) typically get the same degenerate
-    ; X back, re-pushing the identical invalid range forever: an infinite
-    ; loop with no progress, confirmed via SimpleEmulator (stuck cycling
-    ; LOW_INDEX=2/HIGH_INDEX=1 for 30M+ steps, found while root-causing a
-    ; hang in Test/GCTest.cs's Sustained_Allocate_And_Collect_Reclaims_Slots
-    ; -- that test doesn't even touch this file, it just happened to be the
-    ; first live-object/address combination that hit this latent bug).
-    ; `bcc` (branch if X < LOW_INDEX, i.e. the comparison borrowed) added
-    ; right after the existing equality check closes the gap: skip the push
-    ; whenever X <= LOW_INDEX, matching the comment's own intent ("> low_index").
-    cpx LOW_INDEX
-    beq +
-    bcc +
-    lda LOW_INDEX
-    pha
-    txa
-    pha
-+
-    ; if parition_index+1 < high_index
-    ; push (partition_index+1, high_index)
-    ;
-    ; Symmetric case: partition_index (X) can legitimately come back as
-    ; HIGH_INDEX (everything already belongs on or before the pivot), making
-    ; X+1 == HIGH_INDEX+1, i.e. ONE PAST high_index -- the mirror image of
-    ; the left-side bug above, same reasoning, same fix shape (`bcs`, branch
-    ; if X+1 >= HIGH_INDEX, right after the existing equality check).
-    inx
-    txa
-    beq start
-    cmp HIGH_INDEX
-    beq start
-    bcs start
-    pha
-    lda HIGH_INDEX
-    pha
-    jmp start
-end
-    rts
-
-partition:
-    ; select pivot index (low+high)/2
-    lda LOW_INDEX
-    clc
-    adc HIGH_INDEX
-    ror
-    tay
+sortNext                            ; inserts element i+1 into 0..i
+    ldy SORT_I
+    cpy SORT_LAST
+    beq sorted
+    iny
+    sty SORT_I
     lda (heapPointer),y
+    sta SORT_VALUE
     tax
-    lda objTableLow, X
-    sta PIVOT_LOW
-    lda objTableHigh, X
-    sta PIVOT_HIGH
-
-    ldx LOW_INDEX
-    dex
-    stx PARTITION_LOW_INDEX
-    ldx HIGH_INDEX
-    inx
-    stx PARTITION_HIGH_INDEX
-l4
-
-    inc PARTITION_LOW_INDEX
-    ldy PARTITION_LOW_INDEX
-    jsr compare
-    bcc l4
-
--   
-    dec PARTITION_HIGH_INDEX
-    ldy PARTITION_HIGH_INDEX
-    jsr compare
-    beq +
-    bcs -
-+   ; swap items
-    ldy PARTITION_LOW_INDEX
-    cpy PARTITION_HIGH_INDEX
-    bcs +
-    lda (heapPointer),y
+    lda objTableLow,x
+    sta SORT_KEY_LOW
+    lda objTableHigh,x
+    sta SORT_KEY_HIGH
+sortShift                           ; Y = where it would go
+    dey
+    lda (heapPointer),y             ; the element before that
     tax
-    ldy PARTITION_HIGH_INDEX
-    lda (heapPointer),y
-    ldy PARTITION_LOW_INDEX
-    sta (heapPointer),y
-    txa
-    ldy PARTITION_HIGH_INDEX
-    sta (heapPointer),y
-    jmp l4
-+
-    ldx PARTITION_HIGH_INDEX
-    rts
-
-compare
-    lda (heapPointer),y
-    tay
-    lda objTableHigh,y
-    cmp PIVOT_HIGH
+    lda objTableHigh,x
+    cmp SORT_KEY_HIGH
     bne +
-    lda objTableLow,y
-    cmp PIVOT_LOW
-+
-    rts
+    lda objTableLow,x
+    cmp SORT_KEY_LOW
++   beq sortStop                    ; at or below the new one's address:
+    bcc sortStop                    ;   it goes after it
+    txa
+    iny
+    sta (heapPointer),y             ; above: moves up one
+    dey
+    bne sortShift
+    .byte $24                       ; (at 0: bit zp skips the iny)
+sortStop
+    iny
+sortPlace
+    lda SORT_VALUE
+    sta (heapPointer),y
+    bne sortNext                    ; (a handle is never 0)
 
-; HEAP_POINTER_COMPACTED_LOW/HIGH, HEAP_POINTER_ORIG_LOW/HIGH, and TMP are
-; also defined in asm/helper/zeropage.asm -- see that file for why
-; HEAP_POINTER_ORIG must never alias HEAP_POINTER_COMPACTED (the bug this
-; fixed) and for the full sharing picture across the rest of the codebase.
+; GC_SORT_TABLE and TMP are also defined in asm/helper/zeropage.asm -- see
+; that file for the full sharing picture across the rest of the codebase.
+; The compaction's read pointer (tmpPointer) and write pointer (heapPointer
+; itself) must never alias: they once did (both pointers on the same bytes),
+; which silently turned the copy into a self-copy and lost live objects --
+; see zeropage.asm.
 
-sweepAndCompact
-
+; ---- sweep and compact ----
+; In address order: an unmarked object's slot is freed, a marked one moves
+; down to the end of the ones kept so far (never upwards, so copying from
+; its first byte on is safe however the two places overlap). heapPointer
+; is the end of the ones kept: the sort table above them is read through
+; GC_SORT_TABLE, and the copies never reach it.
+sorted
+    lda heapPointer
+    sta GC_SORT_TABLE
+    lda heapPointer+1
+    sta GC_SORT_TABLE+1
     lda #<heap
-    sta HEAP_POINTER_COMPACTED_LOW
+    sta heapPointer
     lda #>heap
-    sta HEAP_POINTER_COMPACTED_HIGH
+    sta heapPointer+1
     ldy #0
 
-loop:
-    lda (heapPointer),y
+sweepNext
+    lda (GC_SORT_TABLE),y
     beq sweepend                        ; trailing zero found
     tax
     lda objTableRootCount, X
     bmi keep
-    lda #0                              ; object can be deleted
-    sta objTableRootCount, X            ; delete object ids
-    sta objTableLow,X
+    ; Not marked (so its root count is 0, and A is): free the slot. A free
+    ; slot is one whose objTableHigh is 0 -- everything that looks at a
+    ; slot checks that first, and allocation sets all of its other fields.
     sta objTableHigh,x
-    sta objTableSize,x
-    beq tail                            ; A still 0 from lda #0 (sta leaves flags untouched) --> always taken
+    beq tail                            ; (A = 0) always taken
 keep
-    lda objTableHigh, X                 ; keep object, but copy data, move pointer
-    sta HEAP_POINTER_ORIG_HIGH
-    lda objTableLow, x
-    sta HEAP_POINTER_ORIG_LOW
-    lda HEAP_POINTER_COMPACTED_LOW
-    sta objTableLow, X
-    lda HEAP_POINTER_COMPACTED_HIGH
-    sta objTableHigh, x
-
     tya
     pha
+    jsr resolveObjPtr                   ; where it is -> tmpPointer
+    lda heapPointer                     ; where it goes
+    sta objTableLow, X
+    lda heapPointer+1
+    sta objTableHigh, x
+
     lda objTableSize, X
     beq l1
     sta TMP
     ldy #$00
--   lda (HEAP_POINTER_ORIG_LOW), y
-    sta (HEAP_POINTER_COMPACTED_LOW),y
+-   lda (tmpPointer), y
+    sta (heapPointer),y
     iny
     cpy TMP
     bne -
-l1  lda objTableSize, X
-    clc
-    adc HEAP_POINTER_COMPACTED_LOW
-    sta HEAP_POINTER_COMPACTED_LOW
+    tya                                 ; (the size)
+l1  clc
+    adc heapPointer
+    sta heapPointer
     bcc +
-    inc HEAP_POINTER_COMPACTED_HIGH
+    inc heapPointer+1
 +   pla
     tay
 tail
     iny
-    jmp loop
+    bne sweepNext                       ; (the trailing 0 is at most at 255)
 sweepend
-    lda HEAP_POINTER_COMPACTED_LOW
-    sta heapPointer
-    lda HEAP_POINTER_COMPACTED_HIGH
-    sta heapPointer+1
+    plp
     rts
+

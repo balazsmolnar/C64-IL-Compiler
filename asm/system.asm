@@ -1,6 +1,6 @@
 
 	basout = $ffd2		; explicit global label def.
-Console_WriteLine
+Console_WriteLine .proc
 
         #stack_save_return_adress zp_tmp2_low
 
@@ -9,8 +9,9 @@ Console_WriteLine
         lda #13
         jsr basout
         #stack_return_to_saved_address zp_tmp2_low
+  .pend
 
-Console_Write
+Console_Write .proc
 
 
         #stack_save_return_adress zp_tmp1_low
@@ -38,8 +39,9 @@ Console_Write_Out
 +			lda (zp_param0_low),y	; get character
 			bne -		; check whether last
         #stack_return_to_saved_address zp_tmp1_low
+  .pend
 
-String_get_Length:
+String_get_Length .proc
 
         #stack_save_return_adress zp_tmp1_low
         ; pull variable from stack
@@ -52,18 +54,21 @@ String_get_Length:
 		bne -		; check whether last
         #stack_push_int_y
         #stack_return_to_saved_address zp_tmp1_low
+  .pend
 
-Object_x_ctor:
+Object_x_ctor .proc
         rts
+  .pend
 
-Func_1_x_ctor:
+Func_1_x_ctor .proc
 
         #init_locals_pull_parameters 0, [0, 0, 0,0], []
         #setfld16 4, 3, 1 ; address to field at 1
         #setfld8 4, 1, 0 ; object to field at 0
         #method_exit 6, [] ; Ret
+  .pend
 
-Func_1_Invoke:
+Func_1_Invoke .proc
 
         #init_locals_pull_parameters 0, [0], []
         ; nop ; Nop
@@ -85,3 +90,4 @@ Func_1_Invoke_l1:
 
         ; nop ; Nop
         #method_exit 3, [] ; Ret
+  .pend

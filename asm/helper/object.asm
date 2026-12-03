@@ -11,6 +11,24 @@
 ; bodies -- which emit no bytes on their own -- so the org's placement
 ; relative to it never mattered until this subroutine (real code, not a
 ; macro) needed to live somewhere.
+; The shared ends of #stack_return_to_saved_address (asm/helper/stack.asm),
+; each assembled only in a program that uses it (.proc).
+SHARED_RETURNS = 1
+Return_ZpTmp1 .proc
+  lda zp_tmp1_low+1
+  pha
+  lda zp_tmp1_low
+  pha
+  rts
+  .pend
+Return_ZpTmp2 .proc
+  lda zp_tmp2_low+1
+  pha
+  lda zp_tmp2_low
+  pha
+  rts
+  .pend
+
 resolveObjPtr
   lda objTableLow,x
   sta tmpPointer

@@ -117,12 +117,26 @@ stack_save_return_adress .macro variable
   sta \variable+1
 .endm
 
-stack_return_to_saved_address .macro  variable 
+; Returns to the address #stack_save_return_adress saved. Saved in
+; zp_tmp1_low or zp_tmp2_low (nearly every routine), it is a jmp to one
+; shared copy of the five bytes (asm/helper/object.asm), 2 bytes less per
+; routine for 3 more cycles; where that file is not part of the program
+; (the emulator tests' harnesses), it is the five bytes in place.
+.weak
+SHARED_RETURNS = 0
+.endweak
+stack_return_to_saved_address .macro  variable
+  .if SHARED_RETURNS && (\variable == zp_tmp1_low)
+  jmp Return_ZpTmp1
+  .elsif SHARED_RETURNS && (\variable == zp_tmp2_low)
+  jmp Return_ZpTmp2
+  .else
   lda \variable+1
   pha
   lda \variable
   pha
   rts
+  .endif
 .endm
 
 stack_pull_int_a .macro

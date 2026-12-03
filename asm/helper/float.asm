@@ -97,15 +97,17 @@ flt_load_fac1 .macro addr
     rts
 .endm
 
-Float_LoadFac1_A
+Float_LoadFac1_A .proc
     #flt_load_fac1 zp_flt_a
-Float_LoadFac1_B
+  .pend
+Float_LoadFac1_B .proc
     #flt_load_fac1 zp_flt_b
+  .pend
 
 ; Float_StoreFac1_A = MOVMF: zp_flt_a = FAC1, rounded first (ROUND at $BC1B is
 ; the very routine MOVMF itself calls, and needs the ROM banked in). The sign
 ; is merged back into bit 7 of the first mantissa byte and $70 is left at 0.
-Float_StoreFac1_A
+Float_StoreFac1_A .proc
     jsr ROUND
     lda $65
     sta zp_flt_a+4
@@ -122,12 +124,13 @@ Float_StoreFac1_A
     lda #0
     sta $70
     rts
+  .pend
 
 
 ; Both operands already sit in zp_flt_a/zp_flt_b (the calling macro pulls
 ; them off this compiler's own evaluation stack first -- that doesn't touch
 ; $01/ROM banking, so it's safe to inline anywhere). Result left in zp_flt_a.
-Float_Add
+Float_Add .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_A
     lda #<zp_flt_b
@@ -136,10 +139,11 @@ Float_Add
     jsr Float_StoreFac1_A
     #bank_out_basic_rom
     rts
+  .pend
 
 ; a - b: FSUB computes memory-operand minus FAC1, so FAC1 is loaded with b
 ; first and the ROM call points at a.
-Float_Sub
+Float_Sub .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_B
     lda #<zp_flt_a
@@ -148,8 +152,9 @@ Float_Sub
     jsr Float_StoreFac1_A
     #bank_out_basic_rom
     rts
+  .pend
 
-Float_Mul_ROM
+Float_Mul_ROM .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_A
     lda #<zp_flt_b
@@ -158,6 +163,7 @@ Float_Mul_ROM
     jsr Float_StoreFac1_A
     #bank_out_basic_rom
     rts
+  .pend
 
 ; ---------------------------------------------------------------------------
 ; Optional fast float multiply: Flag_FastFloatMul = 1 (off by default) swaps
@@ -194,7 +200,7 @@ Float_Mul = Float_Mul_ROM
 ; routine's own "copy quotient into FAC1" step read back stale zeros in
 ; its place -- nothing to do with this call's operand order/convention,
 ; which was already correct.
-Float_Div
+Float_Div .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_B
     lda #<zp_flt_a
@@ -203,10 +209,11 @@ Float_Div
     jsr Float_StoreFac1_A
     #bank_out_basic_rom
     rts
+  .pend
 
 ; Returns A = sign(a - b): 0 (a==b), 1 (a>b), $FF (a<b) -- FCOMP's own
 ; convention, passed straight through to the caller.
-Float_Compare
+Float_Compare .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_A
     lda #<zp_flt_b
@@ -214,11 +221,12 @@ Float_Compare
     jsr FCOMP
     #bank_out_basic_rom
     rts
+  .pend
 
 ; Input: 16-bit signed int in zp_flt_int_hi/zp_flt_int_lo (the calling
 ; macro sign- or zero-extends this compiler's 1-byte int/uint first).
 ; Output: 5-byte MFLPT result in zp_flt_a.
-Float_FromInt
+Float_FromInt .proc
     #bank_in_basic_rom
     lda zp_flt_int_hi
     ldy zp_flt_int_lo
@@ -226,18 +234,20 @@ Float_FromInt
     jsr Float_StoreFac1_A
     #bank_out_basic_rom
     rts
+  .pend
 
 ; Input: 5-byte MFLPT value in zp_flt_a. Output: low byte of the truncated
 ; result in A (this compiler's int/uint are 1 byte -- the high byte from
 ; FAC1YA is discarded, same silent-wraparound behavior every other 1-byte
 ; arithmetic op here already has for out-of-range values).
-Float_ToInt
+Float_ToInt .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_A
     jsr FAC1YA
     #bank_out_basic_rom
     tya
     rts
+  .pend
 
 ; Input: 5-byte MFLPT value in zp_flt_a. Output: decimal text copied into
 ; tostring_buffer (asm/helper/objectTables.asm), null-terminated, FOUT's
@@ -278,7 +288,7 @@ Float_ToInt
 ; (uint/int/ulong/long ToString() are unaffected and fully verified
 ; working alongside the active interrupt). Safe to use in a program with NO
 ; C64.Interrupt subscriber.
-Float_ToString
+Float_ToString .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_A
     jsr FOUT
@@ -300,19 +310,20 @@ Float_ToString_CopyLoop:
 Float_ToString_Done:
     #bank_out_basic_rom
     rts
+  .pend
 
 ; Real library entry point (the calling-convention wrapper: pull the
 ; argument off this compiler's own evaluation stack, push the result back)
 ; -- Float_ToString above is the reusable core, following the same split as
-; Float_Add/mulflt etc. Not gated by the per-method dead-code-elimination
-; mechanism (Compiler/ILLibraryFlagsPass.cs): asm/helper/*.asm is always
-; included regardless of use, same as every other Float_* routine here.
-NumberFormat_FloatToString
+; Float_Add/mulflt etc. Like every Float_* routine here it is a .proc:
+; assembled only in a program that uses it.
+NumberFormat_FloatToString .proc
     #stack_save_return_adress zp_tmp1_low
     #stack_pull_mflpt zp_flt_a
     jsr Float_ToString
     #stack_push_pointer tostring_buffer
     #stack_return_to_saved_address zp_tmp1_low
+  .pend
 
 ; No SEI/CLI here (or in any macro below) -- interrupt-time safety for
 ; zp_flt_a/b (and everything else these macros touch: the evaluation

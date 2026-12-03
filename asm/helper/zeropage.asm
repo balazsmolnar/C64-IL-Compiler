@@ -281,8 +281,8 @@ zp_interrupt_saved_high = $53
 ; across its own body, for instance -- see that name's own comment above;
 ; if a handler clobbers it mid-macro, the interrupted macro's eventual
 ; `rts` jumps to garbage). Covers zp_tmp1/2, zp_tmp3/4/5, heap_tmp_pointer,
-; the zp_param0-4 bank and every GC alias onto it, HEAP_POINTER_ORIG_LOW/
-; HIGH, and zp_flt_a/b/zp_flt_saved_interrupt_low/high below -- saved as
+; the zp_param0-4 bank and every GC alias onto it, GC_SORT_TABLE, and
+; zp_flt_a/b/zp_flt_saved_interrupt_low/high below -- saved as
 ; one contiguous block (deliberately including the few currently-unclaimed
 ; bytes within it) rather than an exact enumerated list, so a *future*
 ; claim inside this range is automatically protected without anyone
@@ -347,10 +347,6 @@ zp_param0_high = $31
 ;   - C64_Write (C64.asm): reused mid-routine (after the X-parameter use
 ;     above has already been consumed) as a second pointer's low/high --
 ;     sequential reuse within one routine, not a real second role.
-;   - GC's trackObjects (asm/GC.asm, mark phase): zp_gc_track_ptr_low ($33
-;     only) -- see the GC section below. trackObjects is the first thing
-;     GC_Collect calls and returns before fillSortTable/quicksort/
-;     sweepAndCompact touch any of $32-$39, so this is sequential reuse.
 zp_param1_low = $32
 zp_param1_high = $33
 
@@ -363,35 +359,20 @@ zp_param1_high = $33
 ;   - screen drawing (C64.asm): Y coordinate parameter ($34 only).
 ;   - sprite data block (c64sprite.asm Sprite_set_DataBlock): scratch byte.
 ;   - keyboard scan (asm/c64Keys.asm C64_IsKeyPressed): key row index.
-;   - GC's trackObjects (GC.asm, mark phase): zp_gc_track_ptr_high ($34)
-;     and zp_gc_track_refcount ($35) -- same reasoning as $33 above.
-;   - GC's quicksort (asm/GC.asm): LOW_INDEX/HIGH_INDEX -- see the GC
-;     section below; quicksort always finishes (returns) before any of the
-;     above could run again within the same GC_Collect call, so this is
-;     sequential reuse, not concurrent.
-;   - GC's sweepAndCompact (GC.asm): HEAP_POINTER_COMPACTED_LOW/HIGH --
-;     same reasoning, runs strictly after quicksort returns.
+;   - GC's sort (asm/GC.asm): SORT_I/SORT_LAST -- see the GC section
+;     below; GC_Collect calls none of the above, so this is sequential
+;     reuse, not concurrent.
 zp_param2_low = $34
 zp_param2_high = $35
-
-; GC's trackObjects (mark phase) needs a 2-byte object pointer straddling
-; zp_param1_high/zp_param2_low (not aligned to either slot) plus one more
-; byte for a reference-field count -- own names since they don't fit the
-; param-bank's slot boundaries cleanly, but they still alias the exact
-; same physical bytes as zp_param1_high/zp_param2_low/zp_param2_high, so
-; the sharing above still applies.
-zp_gc_track_ptr_low = zp_param1_high    ; $33
-zp_gc_track_ptr_high = zp_param2_low    ; $34
-zp_gc_track_refcount = zp_param2_high   ; $35
 
 ; $36/$37 (zp_param3_low/high) -- claimed by:
 ;   - screen drawing (C64.asm SetChar_Core/GetChar_Core): char parameter
 ;     ($36 only).
 ;   - memory/string routines (C64.asm C64_Write/C64_CopyMemory): source
 ;     pointer (both bytes, via #stack_pull_pointer).
-;   - GC's quicksort (GC.asm): PARTITION_LOW_INDEX/PARTITION_HIGH_INDEX.
-;   - GC's sweepAndCompact (GC.asm): TMP ($36 only) -- runs after
-;     quicksort returns, same reasoning as the $34/$35 entry above.
+;   - GC's sort (GC.asm): SORT_VALUE ($36 only).
+;   - GC's sweep and compact (GC.asm): TMP ($36 only) -- runs after
+;     the sort is done, same reasoning as the $34/$35 entry above.
 zp_param3_low = $36
 zp_param3_high = $37
 
@@ -399,34 +380,34 @@ zp_param3_high = $37
 ;   - screen drawing (C64.asm SetChar_Core): color parameter ($38 only).
 ;   - memory routines (C64.asm C64_CopyMemory/FillMemory/GetMemory):
 ;     destination pointer (both bytes).
-;   - GC's quicksort (GC.asm): PIVOT_LOW uses $39 only (PIVOT_HIGH spills
-;     one byte past this bank into $3a -- see below).
+;   - GC's sort (GC.asm): SORT_KEY_LOW uses $39 only (SORT_KEY_HIGH
+;     spills one byte past this bank into $3a -- see below).
 zp_param4_low = $38
 zp_param4_high = $39
 
 ; ---------------------------------------------------------------------------
-; GC quicksort/sweepAndCompact -- own names, partly overlapping the param
+; GC sort/sweep and compact -- own names, partly overlapping the param
 ; bank above (see each entry's reasoning there), partly extending past it
 ; into bytes nothing else claims.
 ; ---------------------------------------------------------------------------
-LOW_INDEX = zp_param2_low                       ; quicksort: current partition low index
-HIGH_INDEX = zp_param2_high                     ; quicksort: current partition high index
-PARTITION_LOW_INDEX = zp_param3_low             ; quicksort/partition: scan-from-low cursor
-PARTITION_HIGH_INDEX = zp_param3_high           ; quicksort/partition: scan-from-high cursor
-PIVOT_LOW = zp_param4_high                      ; quicksort/partition: pivot object's heap address (low)
-PIVOT_HIGH = $3a                                ; quicksort/partition: pivot object's heap address (high) -- not part of the param bank, unclaimed elsewhere
+SORT_I = zp_param2_low                          ; sort: the element being inserted
+SORT_LAST = zp_param2_high                      ; sort: the last index
+SORT_VALUE = zp_param3_low                      ; sort: the handle being inserted
+SORT_KEY_LOW = zp_param4_high                   ; sort: its heap address (low)
+SORT_KEY_HIGH = $3a                             ; sort: its heap address (high) -- not part of the param bank, unclaimed elsewhere
 
 ; The actual non-termination bug a zero-page-relocation test was run against
-; here (confirmed PIVOT_LOW/HIGH innocent -- moving them to $49/$4a changed
+; here (confirmed the quicksort's pivot bytes, now SORT_KEY_LOW/HIGH,
+; innocent -- moving them to $49/$4a changed
 ; nothing) turned out to be in asm/helper/objectTables.asm: the object/GC
 ; tables silently overlapping real VIC-II/SID/CIA I/O space ($d000-$dfff),
 ; not zero-page sharing. See that file's own comment and commit history.
 
-HEAP_POINTER_COMPACTED_LOW = zp_param2_low      ; sweepAndCompact: running write cursor into the compacted heap
-HEAP_POINTER_COMPACTED_HIGH = zp_param2_high
-TMP = zp_param3_low                             ; sweepAndCompact: kept object's size, during its copy loop
+TMP = zp_param3_low                             ; sweep and compact: kept object's size, during its copy loop
 
-; Must NOT alias HEAP_POINTER_COMPACTED_LOW/HIGH -- they previously both
+; The compaction once had its own write cursor, HEAP_POINTER_COMPACTED (now
+; heapPointer itself), and read pointer, HEAP_POINTER_ORIG (now tmpPointer,
+; via resolveObjPtr). These must NOT alias -- they previously both
 ; pointed at the same bytes, which silently turned the whole compaction
 ; copy into a self-copy (src and dst were the same pointer) and made the
 ; "compacted" pointer reset to each kept object's own original address
@@ -445,8 +426,7 @@ TMP = zp_param3_low                             ; sweepAndCompact: kept object's
 ; heapPointer regressed by exactly the live object's size after the first
 ; collect, and the second collect's fillSortTable scratch write landed on
 ; that object's Id field, changing it from 99 to 2.
-HEAP_POINTER_ORIG_LOW = $3b                     ; sweepAndCompact: object being copied FROM (its current heap address)
-HEAP_POINTER_ORIG_HIGH = $3c
+GC_SORT_TABLE = $3b                             ; sweep and compact: the sort table (2 bytes), while heapPointer is the write cursor
 
 ; ---------------------------------------------------------------------------
 ; Heap allocation / field access scratch (asm/helper/heap.asm)
@@ -467,7 +447,7 @@ zp_field_value_high = $fe        ; stfld16, stelem16: value being stored, high b
 ; param bank above, these two names are claimed by float.asm alone, nothing
 ; else touches them, so there's no cross-subsystem reasoning needed here.
 ; Not aliased onto the param bank ($30-$39) despite the byte count matching
-; (5+5=10) -- that bank IS shared across GC's mark/quicksort/sweep phases,
+; (5+5=10) -- that bank IS shared across GC's mark/sort/sweep phases,
 ; and a float op happening to run while any of those has a value live there
 ; (e.g. during an allocation that triggers GC.Collect as a side effect of
 ; evaluating a float expression) would silently corrupt one or the other,

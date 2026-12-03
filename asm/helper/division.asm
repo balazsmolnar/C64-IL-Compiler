@@ -45,7 +45,7 @@
 ; the new quotient bit. The "inc zp_param2_low to set the quotient bit"
 ; step is safe because the asl immediately above it always clears that
 ; same (now-vacated) bit first.
-Divide8Core:
+Divide8Core .proc
     lda #0
     ldx #8
 -   asl zp_param2_low
@@ -58,6 +58,7 @@ Divide8Core:
     bne -
     sta zp_param0_low
     rts
+  .pend
 
 ; Same algorithm as Divide8Core, widened to 16 bits -- one logical 32-bit
 ; left-rotate-with-carry-in per iteration across all four bytes (dividend
@@ -73,7 +74,7 @@ Divide8Core:
 ; Fast paths (same results, fewer cycles): a divisor below 256 keeps the
 ; remainder in A (about 30 cycles per bit instead of 45), and a dividend
 ; below 256 skips its eight leading zero bits.
-Divide16Core:
+Divide16Core .proc
     lda #0
     sta zp_param0_low
     sta zp_param0_high
@@ -120,6 +121,7 @@ Divide16Core_Wide:
 +   dex
     bne -
     rts
+  .pend
 
 ; Unconditionally two's-complement-negates zp_param2_low in place -- used by
 ; div8/rem8's signed wrappers for the FINAL sign-correction step. That step
@@ -130,13 +132,14 @@ Divide16Core_Wide:
 ; version here was the actual bug this replaced: it silently did nothing
 ; because the quotient/remainder coming out of Divide8Core is never
 ; negative, so "negate only if negative" never fired (see git history).
-NegateParam2_8:
+NegateParam2_8 .proc
     lda zp_param2_low
     eor #$FF
     clc
     adc #$1
     sta zp_param2_low
     rts
+  .pend
 
 ; Conditionally two's-complement-negates zp_param2_low in place (only if
 ; currently negative) -- used by div8/rem8's signed wrappers to convert the
@@ -144,7 +147,7 @@ NegateParam2_8:
 ; rather than inlined in div8/rem8 directly so each of their several
 ; negation points can share one already-correct implementation instead of
 ; repeating (and risking a copy/paste mistake in) the same few instructions.
-NegateParam2If8Negative:
+NegateParam2If8Negative .proc
     lda zp_param2_low
     bmi +
     rts
@@ -153,10 +156,11 @@ NegateParam2If8Negative:
     adc #$1
     sta zp_param2_low
     rts
+  .pend
 
 ; Same as above, for zp_param1_low (the divisor) -- div8/rem8 need both
 ; operands negated independently before Divide8Core sees them.
-NegateParam1If8Negative:
+NegateParam1If8Negative .proc
     lda zp_param1_low
     bmi +
     rts
@@ -165,10 +169,11 @@ NegateParam1If8Negative:
     adc #$1
     sta zp_param1_low
     rts
+  .pend
 
 ; 16-bit counterpart of NegateParam2_8 above -- unconditional, for div16/
 ; rem16's final sign-correction step.
-NegateParam2_16:
+NegateParam2_16 .proc
     lda zp_param2_high
     eor #$FF
     sta zp_param2_high
@@ -180,11 +185,12 @@ NegateParam2_16:
     inc zp_param2_high
 +   sta zp_param2_low
     rts
+  .pend
 
 ; 16-bit counterparts of the two conditional negates above, same two's-
 ; complement sequence negate16 (arithmetic.asm) uses, just conditional and
 ; operating in place rather than pulled from/pushed to the eval stack.
-NegateParam2If16Negative:
+NegateParam2If16Negative .proc
     lda zp_param2_high
     bmi +
     rts
@@ -198,8 +204,9 @@ NegateParam2If16Negative:
     inc zp_param2_high
 +   sta zp_param2_low
     rts
+  .pend
 
-NegateParam1If16Negative:
+NegateParam1If16Negative .proc
     lda zp_param1_high
     bmi +
     rts
@@ -213,6 +220,7 @@ NegateParam1If16Negative:
     inc zp_param1_high
 +   sta zp_param1_low
     rts
+  .pend
 
 div_unsigned8 .macro
     #stack_pull_int zp_param1_low

@@ -130,7 +130,7 @@ SpriteCollection_set_CommonColor2:
     #stack_save_return_adress zp_tmp1_low
     #stack_pull_int_a
     sta spriteCommonColor2
-    #stack_return_to_saved_address zp_tmp1_low,
+    #stack_return_to_saved_address zp_tmp1_low
 .endif
 
 ; SpriteCollection.MultiColorMask / BehindBackgroundMask: one bit per sprite

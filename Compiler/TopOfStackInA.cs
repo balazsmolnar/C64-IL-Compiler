@@ -190,19 +190,19 @@ static class TopOfStackInA
         "lda", "txa", "tya", "pla", "and", "ora", "eor", "adc", "sbc",
     };
 
-    private struct Statement
+    internal struct Statement
     {
         public int Line;
         public int Index;
         public bool BarrierBefore; // a branch target (or code the scan can't see) in front of it
     }
 
-    public static void Apply(List<Line> lines)
+    // Every statement that assembles to something, in order, with a barrier
+    // wherever a branch may arrive. Pairs are found across line boundaries
+    // and inside one line's code (a fused operation that pushes and then
+    // pulls) alike.
+    internal static List<Statement> Statements(List<Line> lines)
     {
-        // Every statement that assembles to something, in order, with a
-        // barrier wherever a branch may arrive. Pairs are found across line
-        // boundaries and inside one line's code (a fused operation that
-        // pushes and then pulls) alike.
         var statements = new List<Statement>();
         bool barrier = false;
         for (int i = 0; i < lines.Count; i++)
@@ -226,6 +226,14 @@ static class TopOfStackInA
                 barrier = false;
             }
         }
+        return statements;
+    }
+
+    internal static (string name, string args) WordsOf(string text) => Words(text);
+
+    public static void Apply(List<Line> lines)
+    {
+        var statements = Statements(lines);
 
         // Find every pair first, then insert the directives.
         var producers = new HashSet<(int, int)>();

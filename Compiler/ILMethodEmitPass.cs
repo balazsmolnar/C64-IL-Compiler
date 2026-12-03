@@ -127,9 +127,13 @@ class ILMethodEmitPass : ICompilerMethodPass
             emitted.Add(new TopOfStackInA.Line { Label = line.Label, Optimized = line.Optimized, Code = (code ?? "").Split('\n').ToList() });
         }
 
-        // Drops pha/pla pairs between consecutive lines -- see TopOfStackInA.
+        // A variable compared with a constant in place (ConstBranchFusion),
+        // then the pha/pla pairs between consecutive lines dropped (TopOfStackInA).
         if (context.TypeContext.CompilerContext.Optimize)
+        {
+            ConstBranchFusion.Apply(emitted);
             TopOfStackInA.Apply(emitted);
+        }
 
         for (int i = 0; i < emitted.Count; i++)
         {

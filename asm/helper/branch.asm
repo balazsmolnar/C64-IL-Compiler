@@ -460,6 +460,88 @@ branch_less_equal_const16 .macro value, label
   .endif
 .endm
 
+; branch_*_const16 on a 16-bit variable read where it is, instead of pushed
+; first and pulled back (ConstBranchFusion, after the emit). cc: eq, ne,
+; lt, le, gt, ge, and lt_u, le_u, gt_u, ge_u unsigned. mode: 0 = a local
+; with Y already holding stackPointer (locals_push_value16_ky), 1 = a local
+; (locals_push_value16), 2 = an absolute or zero-page address
+; (stack_push_var16). cc is passed quoted ("lt_u"). Same compares as
+; branch_*_const16 above.
+branch_mem_const16 .macro cc, mode, where, value, label
+  .if \mode == 1
+    #ls_ldy1 \where
+  .endif
+    #branch_mem_const16_body \cc, \mode, \where, \value, \label
+.endm
+
+mem16_lda .macro mode, where, k
+  .if \mode == 2
+    lda \where+\k
+  .else
+    #ls_op lda, \where, \k
+  .endif
+.endm
+
+branch_mem_const16_body .macro cc, mode, where, value, label
+  .if \cc == "eq"
+    #mem16_lda \mode, \where, 0
+    cmp #<\value
+    bne +
+    #mem16_lda \mode, \where, 1
+    cmp #>\value
+    beq \label
++
+  .elsif \cc == "ne"
+    #mem16_lda \mode, \where, 0
+    cmp #<\value
+    bne \label
+    #mem16_lda \mode, \where, 1
+    cmp #>\value
+    bne \label
+  .elsif \cc == "lt_u" || \cc == "ge_u" || \cc == "lt" || \cc == "ge"
+    #mem16_lda \mode, \where, 0
+    cmp #<\value
+    #mem16_lda \mode, \where, 1
+    sbc #>\value
+    .if \cc == "lt_u"
+    bcc \label
+    .elsif \cc == "ge_u"
+    bcs \label
+    .else
+    bvc +
+    eor #$80
++
+      .if \cc == "lt"
+    bmi \label
+      .else
+    bpl \label
+      .endif
+    .endif
+  .elsif \cc == "gt_u"
+    .if \value != $ffff         ; (a > 65535 never holds)
+    #branch_mem_const16_body "ge_u", \mode, \where, (\value + 1), \label
+    .endif
+  .elsif \cc == "le_u"
+    .if \value == $ffff         ; (a <= 65535 always holds)
+    jmp \label
+    .else
+    #branch_mem_const16_body "lt_u", \mode, \where, (\value + 1), \label
+    .endif
+  .elsif \cc == "gt"
+    .if \value != $7fff
+    #branch_mem_const16_body "ge", \mode, \where, (\value + 1), \label
+    .endif
+  .elsif \cc == "le"
+    .if \value == $7fff
+    jmp \label
+    .else
+    #branch_mem_const16_body "lt", \mode, \where, (\value + 1), \label
+    .endif
+  .else
+    .error "branch_mem_const16: unknown compare ", \cc
+  .endif
+.endm
+
 branch_false .macro label
     #branch_false8 \label
 .endm

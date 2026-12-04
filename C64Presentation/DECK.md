@@ -54,7 +54,7 @@ something, they don't just label.
 | 10 | Hard parts | GC without a scan | diagram (animated) | 0:45 |
 | 11 | Small and fast | Small and fast | section + 2 numbers | 0:30 |
 | 12 | Small and fast | 43 bytes to 12 | chart + code (build) | 0:50 |
-| 13 | Small and fast | 1983 vs C#: 1.8x | picture + split + chart | 0:35 |
+| 13 | Small and fast | 1983 vs C#: 1.7x | picture + split + chart | 0:35 |
 | 14 | Testing | Tests run on 6502 | code | 0:40 |
 | 15 | Testing | PostSharp swaps it | diagram | 0:50 |
 | 16 | Testing | Debug C# on a C64 | diagram | 0:45 |
@@ -78,7 +78,7 @@ The story: a hook (this slide is a C# program), what you can and cannot
 write, how it works (ending on "43 bytes" for a one-line method), what was
 built with it (Catacombs), the hard part (a GC on a 6502), the
 optimization payoff (a game gets a quarter smaller; the 43 bytes become
-12, one measured pass at a time; the port is still 1.8x the 1983
+12, one measured pass at a time; the port is still 1.7x the 1983
 original), proof (tests that run on an emulated
 6502), and a callback to slide one that ends on the deck's BYTES FREE.
 
@@ -617,16 +617,16 @@ One macro per IL   [43 B]
 
 ## 7. Testing
 
-### Slide 13 — 1983 vs C#: 1.8x
+### Slide 13 — 1983 vs C#: 1.7x
 
 - **Layout:** picture + split (multicolour rows 0-14, hi-res below), as
   slide 8; no title row: the heading sits under the picture.
-- **Heading:** `1983 vs C#: 1.8x` (16), centred, 16 px face, rows 16-17.
+- **Heading:** `1983 vs C#: 1.7x` (16), centred, 16 px face, rows 16-17.
 - **On screen (the bars; `label | bar | bytes`, code and data together):**
 
 ```screen
 1983     [=========      ] 17,408
-C# port  [===============] 30,727
+C# port  [===============] 29,513
 ```
 
 - **Visual (as built,** `Slides/Part3/HunchbackSlide.cs`**):** a band of
@@ -635,7 +635,7 @@ C# port  [===============] 30,727
   `hunchback_thumb`): char rows 3-17, from the bell tower to the pits,
   without the score panel and the ground; a guard thrusts his pike up as
   Quasimodo runs past. Under the split the heading, then one pair of bars
-  from cell 10 on rows 19-20, 6 px high, scaled so the port (30,727) is
+  from cell 10 on rows 19-20, 6 px high, scaled so the port (29,513) is
   160 px; the original's bar Grey3, the port's cyan; labels Grey3 from
   cell 2, byte counts white after the bars. Column budget: label 7 | gap
   1 | bar 20 | count 6 = 34. An earlier version split code and data into
@@ -647,9 +647,9 @@ C# port  [===============] 30,727
   the bars.
 - **Say:** "Hunchback, Ocean's 1983 game, ported to C#.
   The original is hand-written 6502: 17 kilobytes, code and data. The C#
-  port: 31. Where does it go? Not the data: graphics, tables and text are
-  the same size (9,979 and 9,524). It's the code: three times the
-  hand-written assembly (7,429 and 21,203). A stack
+  port: 29. Where does it go? Not the data: graphics, tables and text are
+  the same size (9,979 and 9,524). It's the code: nearly three times the
+  hand-written assembly (7,429 and 19,989). A stack
   machine pushes everything, and a C# `ulong` is 16 bits where the
   original used a byte. Every optimization in this compiler chips away at
   that bar, and every one of them had to be proven correct, which brings
@@ -659,10 +659,10 @@ C# port  [===============] 30,727
   whose memory map fills $3C00-$7FFF = 17,408 bytes: the sections of
   Main.asm (code) 7,429, Memory.asm (sprites 3,968, characters 1,728,
   title screen 1,606, tables 1,907, text 766) 9,979. The port:
-  `Hunchback\measure.bat` (re-measured with the last argument byte passed in A), the 64tass listing
+  `Hunchback\measure.bat` (re-measured with the static frames in zero page), the 64tass listing
   (`prg\dump.asm`): bytes on `.` lines (instructions, runtime included)
-  21,203, on `>` lines (data, the 13-byte BASIC line included) 9,524;
-  30,727 in all, 1.77x 17,408, shown as 1.8x. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
+  19,989, on `>` lines (data, the 13-byte BASIC line included) 9,524;
+  29,513 in all, 1.70x 17,408, shown as 1.7x. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
   (the PITS scene build, see presentation_art.py).
 
 ### Slide 14 — Tests run on 6502
@@ -873,12 +873,16 @@ github.com/balazsmolnar/C64-IL-Compiler
   further on, with the sprite frames that are moved under the I/O area at
   startup and whose space the tables and heap then reuse) + 56 (tables
   and string buffers without `DrawText`; 1,080 with it) + the static frames
-  (the compiler's "Static frames: ..., N bytes"), as in TECH.md's worked
+  not in zero page (the compiler's "Static frames: ..., N bytes", less the
+  "M in zero page"), as in TECH.md's worked
   example. Write it without a comma, as the boot screen does. Report it
   with the commit it was measured on. Slide 8's Catacombs figure (10,478)
   is the same quantity ("left for more code, assets and the heap").
-- **As measured with the Hunchback slide** (13): program end `$BE4A`,
-  + 56 + 85 (static frames), heap `$BED7`: **3369 BYTES FREE** (the
+- **As measured with the static frames in zero page**: program end
+  `$B8B1`, + 56 + 25 (the static frames that do not fit in zero page; 60
+  of the 85 do), heap `$B902`: **4862 BYTES FREE** (1,493 more than the
+  3369 measured with the Hunchback slide (13): program end `$BE4A`, + 56
+  + 85, heap `$BED7`. For that one the
   runtime got 1,020 bytes smaller first: a smaller GC, shared routine
   endings, unused routines no longer linked; then this slide added its
   463-byte picture and its code; then the compiler saved 482 more: empty

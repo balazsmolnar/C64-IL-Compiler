@@ -231,7 +231,7 @@ class OpCall : OpBase
         int p = frame.ParameterBytes;
         for (int j = 0; j < p; j++)
         {
-            sb.Append($"pla\n    sta SF_TOP-{frame.RelShift + p - j}\n    ");
+            sb.Append($"pla\n    sta sf({frame.RelShift + p - j})\n    ");
             // A reference parameter is a root while the callee runs, as
             // init_locals_pull_parameters makes it (released by sf_exit).
             if (frame.ParameterRefBytes[j])
@@ -757,7 +757,7 @@ class OpIncfld : OpBase, IObjectRootOperation
 
 // Locals/parameters addressed outside the ls_op macros (asm/helper/
 // localsStack.asm): a rel_pos of 256 or more is a static-frame slot
-// (ILStaticFramePass), the fixed byte SF_TOP-rel_pos.
+// (ILStaticFramePass), the fixed byte sf(rel_pos).
 static class LocalsAccess
 {
     public static bool IsStatic(object relPos) =>
@@ -765,7 +765,7 @@ static class LocalsAccess
 
     // `<op> <slot>` with Y = stackPointer loaded first for a dynamic slot.
     public static string Load(object relPos, string op = "lda") =>
-        IsStatic(relPos) ? $"{op} SF_TOP-{relPos}" : $"ldy stackPointer\n{op} localsStack-{relPos},y";
+        IsStatic(relPos) ? $"{op} sf({relPos})" : $"ldy stackPointer\n{op} localsStack-{relPos},y";
 }
 
 class OpSetfld : OpBase, IObjectRootOperation

@@ -147,6 +147,10 @@ class CompilerContext
     public Dictionary<MethodBase, StaticFrameInfo> StaticFrames { get; } = new();
     public Dictionary<MethodBase, string> StaticFrameRejections { get; } = new();
     public int StaticFramesSize { get; set; }
+    // Where the static frames start in zero page and how many of their bytes
+    // go there (ILStaticFramePass.ZeroPageWindow); the rest are in RAM.
+    public int StaticFramesZeroPage { get; set; }
+    public int StaticFramesZeroPageSize { get; set; }
 
     public StaticFrameInfo GetStaticFrame(MethodBase method) =>
         method != null && StaticFrames.Count > 0
@@ -213,7 +217,7 @@ class CompilerMethodContext
     // of a static-frame method still gets a localsStack frame of its own.
     // When set, every rel_pos below is shifted by StaticFrame.RelShift, which
     // puts it at 256 or more -- the macros then address the fixed slot
-    // SF_TOP-rel_pos instead of localsStack-rel_pos,y (see ls_op in
+    // sf(rel_pos) instead of localsStack-rel_pos,y (see ls_op in
     // asm/helper/localsStack.asm).
     public StaticFrameInfo StaticFrame { get; set; }
 

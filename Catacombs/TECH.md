@@ -283,7 +283,9 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
   short `Data:` lines for aligned runtime pieces; take the last one's end).
   Free = $CC00 - that end - 1080 (object tables, locals stack and string
   buffers left above the code when `DrawText` is used; 56 without it) -
-  the static frames (the compiler prints "Static frames: ..., N bytes") -
+  the static frames that are not in zero page (the compiler prints
+  "Static frames: ..., N bytes" and where they are: up to 60 bytes go in
+  zero page, the rest in RAM) -
   what the heap needs - 64 per sprite frame beyond 64. The runtime owns
   $0800-$0FFF: nothing else may use it.
   After merging the three compiler optimizations (object-array

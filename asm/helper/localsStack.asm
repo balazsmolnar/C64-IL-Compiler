@@ -7,7 +7,7 @@
 ; and in the macros below. A rel_pos under 256 is the usual dynamic slot,
 ; localsStack-rel_pos indexed by Y (or X) = stackPointer. A rel_pos of 256 or
 ; more belongs to a method with a static frame: the slot is the fixed byte
-; SF_TOP-rel_pos (inside StaticFrames, asm/helper/objectTables.asm), read and
+; sf(rel_pos) (asm/helper/objectTables.asm: zero page or StaticFrames), read and
 ; written with plain absolute (or zero-page) addressing and no stackPointer
 ; load. The compiler shifts a static method's whole frame layout by a
 ; constant, so every rel_pos arithmetic (+1 for a 16-bit high byte, ...)
@@ -20,7 +20,7 @@
 ; ---------------------------------------------------------------------------
 ls_op .macro op, rel_pos, k
   .if \rel_pos >= 256
-    \op SF_TOP-\rel_pos+\k
+    \op sf(\rel_pos-\k)
   .else
     \op localsStack-\rel_pos+\k,y
   .endif
@@ -28,7 +28,7 @@ ls_op .macro op, rel_pos, k
 
 ls_opx .macro op, rel_pos, k
   .if \rel_pos >= 256
-    \op SF_TOP-\rel_pos+\k
+    \op sf(\rel_pos-\k)
   .else
     \op localsStack-\rel_pos+\k,x
   .endif
@@ -78,7 +78,7 @@ sf_enter .macro local_ref_list
   .if len(\local_ref_list) > 0
     lda #0
     .for pos in \local_ref_list
-      sta SF_TOP-pos
+      sta sf(pos)
     .next
   .endif
 .endm
@@ -88,7 +88,7 @@ sf_enter .macro local_ref_list
 sf_exit .macro bytes, ref_list
   .if len(\ref_list) > 0
     .for ref in \ref_list
-      ldx SF_TOP-ref
+      ldx sf(ref)
       jsr DecRefCountIfAllocated
     .next
   .endif
@@ -96,19 +96,19 @@ sf_exit .macro bytes, ref_list
 .endm
 
 ; Callee-pulls static frame (StaticFrameInfo.CalleePulls): the entry saved
-; the return address in the frame (low byte at SF_TOP-\ret_rel) and pulled
+; the return address in the frame (low byte at sf(\ret_rel)) and pulled
 ; the arguments, so the result is already where the caller wants it, on the
 ; stack. Release the references, push the return address back, rts.
 sf_exit_saved .macro ret_rel, ref_list
   .if len(\ref_list) > 0
     .for ref in \ref_list
-      ldx SF_TOP-ref
+      ldx sf(ref)
       jsr DecRefCountIfAllocated
     .next
   .endif
-  lda SF_TOP-\ret_rel+1
+  lda sf(\ret_rel-1)
   pha
-  lda SF_TOP-\ret_rel
+  lda sf(\ret_rel)
   pha
   rts
 .endm

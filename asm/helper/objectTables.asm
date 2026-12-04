@@ -130,14 +130,21 @@ objTableDescHigh    .fill 256
 tostring_buffer     .fill 16
 
 ; Static (compiled) frames of the methods Compiler/ILStaticFramePass.cs
-; picked, overlaid by the call graph -- see ls_op in localsStack.asm for how
-; a slot is addressed (SF_TOP-rel_pos). StaticFramesSize comes from the
-; generated code; 0 (nothing allocated) when no method has a static frame.
+; picked, overlaid by the call graph -- see ls_op in localsStack.asm. The
+; generated code names a slot byte by rel_pos, its frame offset being
+; 512-rel_pos; sf(rel_pos) is its address. The first StaticFramesZpSize
+; bytes of the frame area are in zero page from StaticFramesZp (see
+; ILStaticFramePass.ZeroPageWindow for which bytes and why), the rest here,
+; in StaticFrames. Every frame byte is read and written on its own, at its
+; own address, so a value may straddle the two. StaticFramesSize comes from
+; the generated code; 0 (nothing allocated) when no method has a static
+; frame. (The StaticFramesZp/ZpSize defaults are in zeropage.asm.)
 .weak
 StaticFramesSize = 0
 .endweak
-StaticFrames        .fill StaticFramesSize
-SF_TOP = StaticFrames + 512
+StaticFrames        .fill StaticFramesSize - StaticFramesZpSize
+sf .function rel_pos
+.endfunction (512-rel_pos) < StaticFramesZpSize ? StaticFramesZp + 512 - rel_pos : StaticFrames + 512 - rel_pos - StaticFramesZpSize
 
 ; Shared scratch buffer for String_Concat/String_PadLeft (asm/helper/
 ; stringops.asm) -- deliberately separate from tostring_buffer above: a

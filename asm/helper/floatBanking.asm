@@ -69,6 +69,10 @@
 ; other code (asm/C64.asm, any C64Lib interrupt subscriber) to safely
 ; relocate the same way.
 bank_in_basic_rom .macro
+  ; The ROM float routines write $56-$72 (RomZeroPageFootprintTests):
+  ; static frames there would be overwritten. ILStaticFramePass starts them
+  ; at $73 when it sees a float; this catches one it missed.
+  .cerror StaticFramesZpSize != 0 && StaticFramesZp < $73, "static frames are in zero page that the BASIC ROM float routines write: rebuild with C64_ZP_FRAMES=0 and report the program"
   php
   sei
   lda zp_interrupt_address_low

@@ -288,6 +288,20 @@ interrupt_saved_low = $02a7
 interrupt_saved_high = $02a8
 flt_saved_interrupt_low = $02a9
 flt_saved_interrupt_high = $02aa
+;  - chrget_saved: BASIC's CHRGET routine and text pointer ($73-$8a, 24
+;    bytes), kept here while static frames use those bytes (StaticFramesZp,
+;    Compiler/Templates/ProgramEntry.asm), put back before returning to
+;    BASIC.
+chrget_saved = $02ab            ; to $02c2
+
+; Where the static frames are, if in zero page (0 = in RAM; the generated
+; code sets it, see ILStaticFramePass.ZeroPageWindow). Defaulted here, not
+; in objectTables.asm, because floatBanking.asm checks it and is also
+; assembled without generated code (SimpleEmulator.Test's FloatWrapperTests).
+.weak
+StaticFramesZp = 0
+StaticFramesZpSize = 0
+.endweak
 
 ; Interrupt safety -- the contiguous transient-scratch range OnInterrupt
 ; (asm/C64.asm) saves to the hardware stack and restores around every

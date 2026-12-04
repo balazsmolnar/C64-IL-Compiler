@@ -92,6 +92,18 @@ IoImage_Load
 ; program built from this template ~2048 bytes of perfectly safe RAM it
 ; never needed to give up -- matches what UnitTestEntry.asm already does).
 #disable_basic_rom
+; Static frames in zero page reaching into BASIC's CHRGET routine and text
+; pointer ($73-$8a, ILStaticFramePass.ZeroPageWindow): keep them, to put
+; back when Main returns (BASIC's SYS continues through them).
+CHRGET_IN_USE = StaticFramesZpSize != 0 && StaticFramesZp + StaticFramesZpSize > $73
+.if CHRGET_IN_USE
+ldx #$8a-$73
+-
+lda $73,x
+sta chrget_saved,x
+dex
+bpl -
+.endif
 OBJ_TABLES_MAX_START = PROGRAM_LIMIT
 OBJ_TABLES_FALLBACK = PROGRAM_LIMIT
 ; $0800-$0fff (below the code, which starts at $1000) holds only the BASIC
@@ -227,6 +239,14 @@ sta $0301
 ; normally: READY. is printed on the next line and whatever the program
 ; left on the screen stays there. ($37 = LORAM/HIRAM/CHAREN all set, the
 ; power-on value.)
+.if CHRGET_IN_USE
+ldx #$8a-$73
+-
+lda chrget_saved,x
+sta $73,x
+dex
+bpl -
+.endif
 lda #$37
 sta $01
 rts

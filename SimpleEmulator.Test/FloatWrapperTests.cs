@@ -168,7 +168,10 @@ Ref_Op_ToInt
             psi.ArgumentList.Add(a);
         using (var p = Process.Start(psi))
         {
-            var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+            // Both streams at once: reading one to the end first deadlocks
+            // once the other fills its pipe (a long error listing did).
+            var stderr = p.StandardError.ReadToEndAsync();
+            var output = p.StandardOutput.ReadToEnd() + stderr.Result;
             p.WaitForExit();
             Assert.That(p.ExitCode, Is.EqualTo(0), "64tass failed:\n" + output);
         }

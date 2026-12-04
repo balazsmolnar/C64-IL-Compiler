@@ -17,11 +17,11 @@ sealed class ThankYouSlide : Slide
     // TECH.md "Free memory"): $CC00 - the heap's start, i.e. the program's
     // end (prg\presentation.labels: Sprite_InitData, where the sprite frames
     // moved under I/O at startup were) + 56 (tables and string buffers,
-    // no DrawText) + the static frames. Measured with the Hunchback slide
-    // (13): the program ends at $BE4A, 56 + 85 bytes on, the heap starts at
-    // $BED7. The heap peaks at 530 bytes (slide 16; heapPointer at every
+    // no DrawText) + the static frames not in zero page. Measured with the
+    // static frames in zero page: the program ends at $B8B1, 56 + 25 bytes
+    // on, the heap starts at $B902. The heap peaks at 530 bytes (slide 16; heapPointer at every
     // KeyBoard.WaitForAdvance, in VICE).
-    public const ulong BytesFree = 3369;
+    public const ulong BytesFree = 4862;
 
     const uint TitleRow = 7;
     const uint LeadRow = 12;

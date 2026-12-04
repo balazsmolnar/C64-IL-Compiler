@@ -91,7 +91,7 @@ static class Helper
 
     // Calls the program's SYS target ($1000) from a `jsr $1000; brk` stub,
     // as BASIC's SYS would, and checks it returns with the stack as it was.
-    static void Run(Emulator emulator)
+    internal static void Run(Emulator emulator)
     {
         const int stub = 0x0334;
         emulator.SetMemory(stub, 0x20, 0x00, 0x10, 0x00);
@@ -103,7 +103,7 @@ static class Helper
         Assert.That(emulator.HardwareStackPointer, Is.EqualTo(stackBefore), "stack unbalanced");
     }
 
-    static Emulator AssembleAndLoad(string source, bool noStaticFrames)
+    internal static Emulator AssembleAndLoad(string source, bool noStaticFrames)
     {
         var tass = Environment.GetEnvironmentVariable("TASS_EXE") ?? @"c:\tools\64tass-1.60.3243\64tass.exe";
         if (!File.Exists(tass))

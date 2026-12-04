@@ -10,8 +10,9 @@ namespace Compiler;
 // bytes [StaticFrames+Offset, StaticFrames+Offset+Size): the same layout a
 // localsStack frame has (parameters on top, locals below them, no
 // return-address bytes), shifted by RelShift so that rel_pos = dynamic
-// rel_pos + RelShift and the byte is SF_TOP-rel_pos (asm/helper/
-// localsStack.asm's ls_op; SF_TOP = StaticFrames + 512).
+// rel_pos + RelShift and the byte is sf(rel_pos) (asm/helper/
+// localsStack.asm's ls_op; sf in objectTables.asm: frame offset 512-rel_pos,
+// in zero page or in RAM, see ZeroPageWindow).
 class StaticFrameInfo
 {
     public int Offset { get; init; }
@@ -86,6 +87,7 @@ class ILStaticFramePass : ICompilerPass
         var callbackRoots = new HashSet<MethodBase>();
         var undecodable = new HashSet<MethodBase>();
         var siteCounts = new Dictionary<MethodBase, int>();
+        string floatUser = null;
 
         foreach (var method in methods)
         {
@@ -107,8 +109,13 @@ class ILStaticFramePass : ICompilerPass
             {
                 // ILCodePass reports it; just keep this one dynamic.
                 undecodable.Add(method);
+                // (An abstract method has no code to run.)
+                if (!method.IsAbstract && method.GetMethodBody() != null)
+                    floatUser ??= method.GetLabel() + " (undecodable)";
                 continue;
             }
+            if (floatUser == null && UsesFloat(context, method, lines))
+                floatUser = method.GetLabel();
 
             foreach (var line in lines)
             {
@@ -220,8 +227,87 @@ class ILStaticFramePass : ICompilerPass
             total = Math.Max(total, end[i]);
         }
         context.StaticFramesSize = total;
+        (context.StaticFramesZeroPage, context.StaticFramesZeroPageSize) = ZeroPageWindow(total, floatUser != null);
 
-        WriteSummary(context, methods.Count);
+        WriteSummary(context, methods.Count, floatUser);
+    }
+
+    // Static frames in zero page: every slot access is then a 2-byte
+    // instruction instead of 3 (64tass picks the mode by the address). The
+    // bytes must be ones nothing else writes while a frame is live, i.e. at
+    // any time: $54-$8f is free of the runtime (asm/helper/zeropage.asm),
+    // the KERNAL ($90 up) and, apart from $56-$72, the BASIC ROM routines
+    // behind float/MathF (SimpleEmulator.Test's RomZeroPageFootprintTests).
+    // $73-$8a is BASIC's CHRGET and its text pointer: the program entry
+    // saves it and puts it back before returning to BASIC. So the frames
+    // start at $54, or at $73 in a program that uses floats; what does not
+    // fit below $90 goes to RAM (sf in objectTables.asm). The overlay puts
+    // callers first, so the low offsets, in zero page, are the outer methods
+    // and the shallow leaves. C64_ZP_FRAMES=0 keeps everything in RAM.
+    internal const int ZeroPageStart = 0x54, ZeroPageFloatStart = 0x73, ZeroPageEnd = 0x90;
+
+    private static (int start, int size) ZeroPageWindow(int size, bool usesFloat)
+    {
+        if (size == 0 || Environment.GetEnvironmentVariable("C64_ZP_FRAMES") == "0")
+            return (0, 0);
+        int start = usesFloat ? ZeroPageFloatStart : ZeroPageStart;
+        return (start, Math.Min(size, ZeroPageEnd - start));
+    }
+
+    // Does the method touch a float in any way, so that the BASIC ROM's
+    // float routines may run? A false yes only costs the smaller window; a
+    // missed one is caught when assembling (#bank_in_basic_rom refuses
+    // frames in the bytes those routines write).
+    private static bool UsesFloat(CompilerContext context, MethodBase method, List<ILOperation> lines)
+    {
+        static bool IsFloat(Type t) => t == typeof(float) || t == typeof(double)
+            || (t != null && (t.FullName == "System.Single" || t.FullName == "System.Double"
+                || t.FullName == "System.MathF" || (t.HasElementType && IsFloat(t.GetElementType()))));
+        static bool SignatureHasFloat(MethodBase m) =>
+            IsFloat(m.DeclaringType) || m.GetParameters().Any(p => IsFloat(p.ParameterType))
+            || (m is MethodInfo mi && IsFloat(mi.ReturnType));
+
+        if (SignatureHasFloat(method))
+            return true;
+        var body = method.GetMethodBody();
+        if (body != null && body.LocalVariables.Any(l => IsFloat(l.LocalType)))
+            return true;
+        foreach (var line in lines)
+        {
+            switch (line.OpCode)
+            {
+                case ILOpCode.Ldc_r4: case ILOpCode.Ldc_r8:
+                case ILOpCode.Conv_r4: case ILOpCode.Conv_r8: case ILOpCode.Conv_r_un:
+                case ILOpCode.Ldind_r4: case ILOpCode.Ldind_r8: case ILOpCode.Stind_r4: case ILOpCode.Stind_r8:
+                case ILOpCode.Ldelem_r4: case ILOpCode.Ldelem_r8: case ILOpCode.Stelem_r4: case ILOpCode.Stelem_r8:
+                    return true;
+                case ILOpCode.Call: case ILOpCode.Callvirt: case ILOpCode.Newobj:
+                case ILOpCode.Ldftn: case ILOpCode.Ldvirtftn:
+                    try
+                    {
+                        if (context.Assembly.ManifestModule.ResolveMethod((int)line.OriginalParameter) is MethodBase target && SignatureHasFloat(target))
+                            return true;
+                    }
+                    catch
+                    {
+                        return true;
+                    }
+                    break;
+                case ILOpCode.Ldfld: case ILOpCode.Ldflda: case ILOpCode.Stfld:
+                case ILOpCode.Ldsfld: case ILOpCode.Ldsflda: case ILOpCode.Stsfld:
+                    try
+                    {
+                        if (IsFloat(context.Assembly.ManifestModule.ResolveField((int)line.OriginalParameter)?.FieldType))
+                            return true;
+                    }
+                    catch
+                    {
+                        return true;
+                    }
+                    break;
+            }
+        }
+        return false;
     }
 
     private static string Ineligible(CompilerContext context, MethodBase method, bool recursive, bool callbackReachable, bool undecodable,
@@ -422,16 +508,22 @@ class ILStaticFramePass : ICompilerPass
         }
     }
 
-    private static void WriteSummary(CompilerContext context, int methodCount)
+    private static void WriteSummary(CompilerContext context, int methodCount, string floatUser)
     {
         var output = context.GlobalOutputFile;
         output.WriteLine($"; Static frames (Compiler/ILStaticFramePass.cs): {context.StaticFrames.Count} of {methodCount} methods, {context.StaticFramesSize} bytes");
         output.WriteLine($"StaticFramesSize = {context.StaticFramesSize}");
+        output.WriteLine($"StaticFramesZp = ${context.StaticFramesZeroPage:x2}");
+        output.WriteLine($"StaticFramesZpSize = {context.StaticFramesZeroPageSize}");
         foreach (var (method, info) in context.StaticFrames.OrderBy(x => x.Value.Offset).ThenBy(x => x.Key.GetLabel()))
             output.WriteLine($";   {method.GetLabel()}: offset {info.Offset}, {info.Size} bytes{(info.CalleePulls ? ", callee pulls" : "")}");
         foreach (var group in context.StaticFrameRejections.GroupBy(x => x.Value).OrderByDescending(g => g.Count()))
             output.WriteLine($"; dynamic ({group.Key}): {group.Count()}: {string.Join(", ", group.Select(x => x.Key.GetLabel()).OrderBy(x => x))}");
         Console.WriteLine($"Static frames: {context.StaticFrames.Count} of {methodCount} methods ({context.StaticFrames.Values.Count(f => f.CalleePulls)} callee-pulls), {context.StaticFramesSize} bytes; dynamic: "
-            + string.Join(", ", context.StaticFrameRejections.GroupBy(x => x.Value).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}")));
+            + string.Join(", ", context.StaticFrameRejections.GroupBy(x => x.Value).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))
+            + (context.StaticFramesSize == 0 ? "" : context.StaticFramesZeroPageSize == 0 ? "; in RAM"
+                : context.StaticFramesZeroPageSize == context.StaticFramesSize ? $"; in zero page at ${context.StaticFramesZeroPage:x2}"
+                : $"; {context.StaticFramesZeroPageSize} in zero page at ${context.StaticFramesZeroPage:x2}, {context.StaticFramesSize - context.StaticFramesZeroPageSize} in RAM")
+            + (floatUser == null ? "" : $" (floats: {floatUser})"));
     }
 }

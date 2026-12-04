@@ -79,7 +79,7 @@ class ILMethodEmitPass : ICompilerMethodPass
                     output.WriteLine("    " + (next < 0 ? rest : rest.Substring(0, next)).TrimEnd());
                     pulls = next < 0 ? "" : rest.Substring(next);
                 }
-                output.WriteLine($"    pla\n    sta SF_TOP-{frame.ReturnAddressRel}\n    pla\n    sta SF_TOP-{frame.ReturnAddressRel}+1");
+                output.WriteLine($"    pla\n    sta sf({frame.ReturnAddressRel})\n    pla\n    sta sf({frame.ReturnAddressRel}-1)");
                 if (pulls.Length > 0)
                     output.WriteLine("    " + pulls.TrimEnd());
             }

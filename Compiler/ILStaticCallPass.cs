@@ -135,7 +135,7 @@ class ILStaticCallPass : ICompilerMethodPass
             bool isRef = !(isInstance && a == 0) && type.IsReferenceCounted();
             for (int k = 0; k < sources[a].Bytes; k++)
             {
-                sb.Append($"{sources[a].Load(k)}\n    sta SF_TOP-{rel}+{k}\n    ");
+                sb.Append($"{sources[a].Load(k)}\n    sta sf({rel}-{k})\n    ");
                 if (isRef)
                     sb.Append("tax\n    inc objTableRootCount,x\n    ");
             }
@@ -171,7 +171,7 @@ class ILStaticCallPass : ICompilerMethodPass
                 {
                     Bytes = bytes,
                     NeedsY = !isStatic,
-                    Load = k => isStatic ? $"lda SF_TOP-{rel}+{k}" : $"lda localsStack-{rel}+{k},y",
+                    Load = k => isStatic ? $"lda sf({rel}-{k})" : $"lda localsStack-{rel}+{k},y",
                 };
             }
             case OpLdConst:
@@ -244,7 +244,7 @@ class ILStaticCallPass : ICompilerMethodPass
             return bytes == 1 ? $"\n    sta {context.PromotedLocalSlot(varIndex)}" : null;
         int rel = context.GetLocalVariableReferencePosition(varIndex);
         if (rel >= 256)
-            return bytes == 1 ? $"\n    sta SF_TOP-{rel}" : $"\n    stx SF_TOP-{rel}\n    sta SF_TOP-{rel}+1";
+            return bytes == 1 ? $"\n    sta sf({rel})" : $"\n    stx sf({rel})\n    sta sf({rel}-1)";
         return bytes == 1
             ? $"\n    ldy stackPointer\n    sta localsStack-{rel},y"
             : $"\n    ldy stackPointer\n    sta localsStack-{rel}+1,y\n    txa\n    sta localsStack-{rel},y";

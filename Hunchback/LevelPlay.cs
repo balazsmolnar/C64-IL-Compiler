@@ -318,29 +318,28 @@ class LevelPlay
         const uint TopLeft = 91, TopFill = 95, TopRight = 92;
         const uint LeftSideWall = 0x62, RightSideWall = 0x61;
         const uint BottomLeft = 93, BottomFill = 96, BottomRight = 94;
+        const uint Space = 32;
 
         col = col < 2 ? 0 : col - 2;
         if (col > 33) col = 33;
         uint row = knightY > 53 ? (knightY - 53) >> 3 : 0;
         if (row > 20) row = 20;
 
-        C64.Screen.SetChar(col, row, TopLeft, Colors.LightRed);
-        for (uint x = 1; x < 6; x++)
-            C64.Screen.SetChar(col + x, row, TopFill, Colors.LightRed);
-        C64.Screen.SetChar(col + 6, row, TopRight, Colors.LightRed);
-
-        C64.Screen.SetChar(col, row + 1, LeftSideWall, Colors.LightRed);
+        BoxRow(col, row, TopLeft, TopFill, TopRight);
+        BoxRow(col, row + 1, LeftSideWall, Space, RightSideWall);
+        BoxRow(col, row + 2, LeftSideWall, Space, RightSideWall);
+        BoxRow(col, row + 3, BottomLeft, BottomFill, BottomRight);
         C64.Screen.Write(col + 1, row + 1, "SCORE", Colors.White);
-        C64.Screen.SetChar(col + 6, row + 1, RightSideWall, Colors.LightRed);
-
-        C64.Screen.SetChar(col, row + 2, LeftSideWall, Colors.LightRed);
         C64.Screen.Write(col + 1, row + 2, points.ToString().PadLeft(3, '0'), Colors.White);
         C64.Screen.Write(col + 4, row + 2, "00", Colors.White);
-        C64.Screen.SetChar(col + 6, row + 2, RightSideWall, Colors.LightRed);
+    }
 
-        C64.Screen.SetChar(col, row + 3, BottomLeft, Colors.LightRed);
+    // One row of the box, seven characters: a side, five of the fill, a side.
+    private static void BoxRow(uint col, uint row, uint left, uint fill, uint right)
+    {
+        C64.Screen.SetChar(col, row, left, Colors.LightRed);
         for (uint x = 1; x < 6; x++)
-            C64.Screen.SetChar(col + x, row + 3, BottomFill, Colors.LightRed);
-        C64.Screen.SetChar(col + 6, row + 3, BottomRight, Colors.LightRed);
+            C64.Screen.SetChar(col + x, row, fill, Colors.LightRed);
+        C64.Screen.SetChar(col + 6, row, right, Colors.LightRed);
     }
 }

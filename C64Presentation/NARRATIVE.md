@@ -98,11 +98,11 @@ Prepared answer for "I'd write that in 8 bytes": yes, `lda a / clc / adc b /
 rts` is 8. We spend 4 more copying b to zero page. 12 is close to hand-written;
 43 was not.
 
-**13. 1983 vs C#: 1.7x.** A full-resolution band of the Hunchback port (a
+**13. 1983 vs C#: 1.6x.** A full-resolution band of the Hunchback port (a
 guard's pike up as Quasimodo runs past) over one pair of bars: against the
-1983 original, hand-written 6502, the port is 29,513 bytes to 17,408, code and
+1983 original, hand-written 6502, the port is 28,236 bytes to 17,408, code and
 data together. Said, not shown: the data (graphics, tables, text) is the same
-size, 9,524 to 9,979; the code is nearly three times as big, 19,989 to 7,429: a stack
+size, 9,509 to 9,979; the code is two and a half times as big, 18,727 to 7,429: a stack
 machine, and 16-bit values where the original used bytes.
 
 ## Act 7: proof (slides 14-16, 2:15)
@@ -145,7 +145,7 @@ number.
 | 10 | GC without a scan | 0:45 |
 | 11 | Small and fast | 0:30 |
 | 12 | 43 bytes to 12 | 0:50 |
-| 13 | 1983 vs C#: 1.7x | 0:35 |
+| 13 | 1983 vs C#: 1.6x | 0:35 |
 | 14 | Tests run on 6502 | 0:40 |
 | 15 | PostSharp swaps it | 0:50 |
 | 16 | Debug C# on a C64 | 0:45 |
@@ -159,7 +159,7 @@ number.
 - **Honest limits.** Slide 4 shows what does not compile, and slide 16 admits
   that only the innermost method's locals are shown.
 - **Measured, not claimed.** Every number (46 passes, 43 to 12, -24%, over 700
-  tests, 1.7x the 1983 original, 4862 bytes free) was measured from this repo; `DECK.md` lists where.
+  tests, 1.6x the 1983 original, 4862 bytes free) was measured from this repo; `DECK.md` lists where.
 - **No live demo.** If time allows, the presenter can run `Demo` in VICE after
   slide 17, during questions.
 

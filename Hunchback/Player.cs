@@ -17,7 +17,6 @@ class Player
     public Rope Rope;
     public bool Complete;
     private Wall wall_;
-    private int[] jumpOffsets_;
 
     // On a level that ends at Esmerelda's tower: its stones are background
     // like any other, but touching them is not death (the original stops
@@ -60,7 +59,6 @@ class Player
         jump_ = false;
         Dead = false;
         wall_ = wall;
-        InitJumpOffsets();
         Y = 117;
         X = 40;
 
@@ -125,7 +123,7 @@ class Player
 
         if (jump_)
         {
-            Y = 117u - (uint)jumpOffsets_[jumpFrameCounter_];
+            Y = 117u - (uint)JumpOffsets[jumpFrameCounter_];
             jumpFrameCounter_++;
             if (jumpFrameCounter_ == 16)
             {
@@ -215,81 +213,33 @@ class Player
         sprite_.Visible = false;
     }
 
+    // Each direction has eight frames in a row from spt_player_right_0 and
+    // spt_player_left_0 (the sheet's order, SpriteImport.cs): walking 0-3,
+    // jumping 4-6 and hanging 7. The walk shows them as 0, 3, 1, 2. The
+    // intro's hunchback uses them too.
+    private static readonly uint[] WalkFrames = { 0, 3, 1, 2 };
+    private const uint HangingFrame = 7;
+
+    public static ulong FrameAddress(bool left, uint frame) =>
+        (left ? C64Address.FromLabel("spt_player_left_0") : C64Address.FromLabel("spt_player_right_0")) + frame * 64UL;
+
+    // The frame for a step of the walk (any number: it repeats every four)
+    // and for one of the jump's 16 steps.
+    public static uint WalkFrame(uint step) => WalkFrames[step & 3];
+    public static uint JumpFrame(uint step) => step < 6 ? 4u : step < 10 ? 5u : 6u;
+
     private void SetFrame()
     {
+        uint frame;
+        // No art of its own for hanging from a bell: the rope one is close
+        // enough (both grip something overhead with both arms).
         if (OnRope || onBell_)
-        {
-            // No dedicated "hanging from a bell" art exists -- reuse the
-            // rope-hang sprite, visually close enough (both are "gripping
-            // something overhead with both arms").
-            if (left_)
-            {
-                sprite_.DataBlock = C64Address.FromLabel("spt_player_rope_left");
-            }
-            else
-            {
-                sprite_.DataBlock = C64Address.FromLabel("spt_player_rope_right");
-            }
-            return;
-        }
-        if (jump_)
-        {
-            if (left_)
-            {
-                if (jumpFrameCounter_ < 6)
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_jump_left_0");
-                else if (jumpFrameCounter_ < 10)
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_jump_left_1");
-                else
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_jump_left_2");
-            }
-            else
-            {
-                if (jumpFrameCounter_ < 6)
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_jump_right_0");
-                else if (jumpFrameCounter_ < 10)
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_jump_right_1");
-                else
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_jump_right_2");
-            }
-            return;
-        }
-        if (left_)
-        {
-            switch (frameCounter_)
-            {
-                case 0:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_left_0");
-                    break;
-                case 1:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_left_3");
-                    break;
-                case 2:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_left_1");
-                    break;
-                case 3:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_left_2");
-                    break;
-            }
-        }
+            frame = HangingFrame;
+        else if (jump_)
+            frame = JumpFrame((uint)jumpFrameCounter_);
         else
-        {
-            switch (frameCounter_)
-            {
-                case 0:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_right_0");
-                    break;
-                case 1:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_right_3");
-                    break;
-                case 2:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_right_1");
-                    break;
-                case 3:
-                    sprite_.DataBlock = C64Address.FromLabel("spt_player_right_2");
-                    break;
-            }
-        }
+            frame = WalkFrame((uint)frameCounter_);
+        sprite_.DataBlock = FrameAddress(left_, frame);
     }
 
     private void LevelComplete()
@@ -319,15 +269,8 @@ class Player
         SetFrame();
     }
 
-    private void InitJumpOffsets()
-    {
-        if (jumpOffsets_ != null)
-            return;
-        // Same data as IntroPlayer.cs's JumpOffsets (a static field there,
-        // which is why it could already be a plain array literal before
-        // this compiler supported array literals on instance fields).
-        jumpOffsets_ = new int[] { 0, 6, 11, 14, 16, 18, 19, 20, 20, 19, 18, 16, 14, 11, 6, 0 };
-    }
+    // How high he is in each of the jump's 16 steps.
+    private static readonly int[] JumpOffsets = { 0, 6, 11, 14, 16, 18, 19, 20, 20, 19, 18, 16, 14, 11, 6, 0 };
 
 #if SCENE
     // Scene builds play by themselves (see Game.cs): always to the right,

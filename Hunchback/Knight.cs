@@ -88,20 +88,9 @@ class Knight : GameObject
                 Column++;
             }
         }
-        if (climbing)
-        {
-            if (frame_ == 0)
-                sprite_.DataBlock = C64Address.FromLabel("spt_knight_climb_0");
-            else
-                sprite_.DataBlock = C64Address.FromLabel("spt_knight_climb_1");
-        }
-        else
-        {
-            if (frame_ == 0)
-                sprite_.DataBlock = C64Address.FromLabel("spt_knight_walk_0");
-            else
-                sprite_.DataBlock = C64Address.FromLabel("spt_knight_walk_1");
-        }
+        // two frames each, one after another
+        ulong first = climbing ? C64Address.FromLabel("spt_knight_climb_0") : C64Address.FromLabel("spt_knight_walk_0");
+        sprite_.DataBlock = first + frame_ * 64UL;
         if (y_ == 117)
             Bridge();
     }

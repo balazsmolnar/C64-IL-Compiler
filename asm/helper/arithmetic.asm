@@ -229,10 +229,9 @@ mul16 .macro
     #mul16_tail
 .endm
 
-; Compile-time-constant multiply by a power of two (ILMethodMulConstOptimizer
-; only ever emits shift=0/1/2, for x*1/x*2/x*4), as a fixed, unrolled shift
-; with no runtime loop at all -- unlike #shift_left, whose count is a
-; runtime stack value it has to loop on.
+; Compile-time-constant multiply by a power of two (ILMethodMulConstOptimizer,
+; x*1 up to x*128), as a fixed, unrolled shift with no runtime loop at all --
+; unlike #shift_left, whose count is a runtime stack value it has to loop on.
 mul_shift_const8 .macro shift
     #stack_pull_int_a
     .if \shift > 0
@@ -246,6 +245,21 @@ mul_shift_const8 .macro shift
 mul_shift_const16 .macro shift
     #stack_pull_int zp_param1_low
     #stack_pull_int zp_param1_high
+    .if \shift >= 6
+    ; x << 6 or 7 = (x << 8) >> (8 - shift): the three bytes x_high, x_low,
+    ; 0 shifted right twice or once; the result is the lower two. (Fewer
+    ; bytes from 6 on than 4 for every asl/rol pair.)
+    lda #0
+    .rept 8 - \shift
+        lsr zp_param1_high
+        ror zp_param1_low
+        ror a
+    .next
+    sta zp_param1_high          ; the result's low byte
+    lda zp_param1_low
+    #stack_push_int_a
+    #stack_push_var zp_param1_high
+    .else
     .if \shift > 0
     .rept \shift
         asl zp_param1_low
@@ -255,6 +269,7 @@ mul_shift_const16 .macro shift
     lda zp_param1_high
     #stack_push_int_a
     #stack_push_var zp_param1_low
+    .endif
 .endm
 
 ; Unsigned divide / remainder by a constant 3..255 that is not a power of

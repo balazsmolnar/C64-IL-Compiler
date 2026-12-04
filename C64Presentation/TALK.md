@@ -180,15 +180,15 @@ difference is four bytes to copy b to zero page. 12 is close to hand-written.
 
 That's one method. What about a whole game?
 
-## 13. 1983 vs C#: 1.7x (0:35)
+## 13. 1983 vs C#: 1.6x (0:35)
 
 *(Hunchback is on screen: a guard's pike up as Quasimodo runs past.)*
 Hunchback, Ocean's game from 1983, ported to C#. The original is hand-written
-6502, 17 kilobytes. The C# port is 29. So, 1.7 times.
+6502, 17 kilobytes. The C# port is 28. So, 1.6 times.
 
-`[SPACE]` Code and data together: 17 kilobytes against 29. The data, the
+`[SPACE]` Code and data together: 17 kilobytes against 28. The data, the
 graphics, tables and text, is the same size in both. The difference is all
-code: nearly three times the hand-written assembly. A stack machine pushes
+code: two and a half times the hand-written assembly. A stack machine pushes
 everything, and a `ulong` is 16 bits where the original used a byte. Every
 optimization in this compiler chips away at that cyan bar.
 

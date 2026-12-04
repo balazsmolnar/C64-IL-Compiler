@@ -46,14 +46,13 @@ class ILMethodMulConstOptimizer : PeepholeOptimizerPass
         // Conv_u8 before a 64-bit multiply (the same shape OpLdConst.Is16Bit
         // already special-cases to decide the constant itself needs a
         // 16-bit push) -- one more line in the window to match past that
-        // conversion. Neither this compiler's other "_const" optimizers
-        // (Compare/Branch) nor any "_const16" macro exist, so those never
-        // fire for long/ulong at all; this one only extends that far
-        // because #mul_shift_const16 was worth writing anyway for parity
-        // with #mul16.
+        // conversion. Every power of two up to 128: #mul_shift_const16 is
+        // smaller than the constant's push and #mul16 for all of them, and
+        // far faster. (Only x * constant: in constant * x the other
+        // operand's code lies between the two.)
         new PeepholeRule(
             (ctx, w) => new OpArithmetic2("#mul_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && ShiftForValue.ContainsKey(v) && v <= 8,
+            l => l.Operation is OpLdConst && l.RawParameter is int v && ShiftForValue.ContainsKey(v),
             l => (l.OpCode == ILOpCode.Conv_i8 || l.OpCode == ILOpCode.Conv_u8) && string.IsNullOrEmpty(l.Label),
             l => l.OpCode == ILOpCode.Mul && string.IsNullOrEmpty(l.Label))
             .WithRawParameter((ctx, w) => ShiftForValue[(int)w[0].RawParameter])

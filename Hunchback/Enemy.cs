@@ -113,21 +113,7 @@ class Enemy : GameObject
                 sprite_.DataBlock = C64Address.FromLabel("spt_arrow_left");
             return;
         }
-        // the fireball turns as it flies
-        switch (((uint)x_ >> 2) & 3)
-        {
-            case 0:
-                sprite_.DataBlock = C64Address.FromLabel("spt_fireball_0");
-                break;
-            case 1:
-                sprite_.DataBlock = C64Address.FromLabel("spt_fireball_1");
-                break;
-            case 2:
-                sprite_.DataBlock = C64Address.FromLabel("spt_fireball_2");
-                break;
-            case 3:
-                sprite_.DataBlock = C64Address.FromLabel("spt_fireball_3");
-                break;
-        }
+        // the fireball turns as it flies: its four frames, one after another
+        sprite_.DataBlock = C64Address.FromLabel("spt_fireball_0") + (((uint)x_ >> 2) & 3) * 64UL;
     }
 }

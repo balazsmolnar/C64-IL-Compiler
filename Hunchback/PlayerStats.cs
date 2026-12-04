@@ -30,16 +30,10 @@ public class PlayerStats
     // wraps correctly across this port's 48 levels (3 towers) with no
     // extra masking needed here.
     //
-    // The three tables (tbl_LevelMarkerChars/CharCol/Pixel) live in
-    // GameData.asm and are read via C64.GetMemory, matching every other
-    // static lookup table in this port (tbl_KnightChars etc. in Wall.cs) --
-    // NOT a C# static readonly array literal. That IL shape (a
-    // RuntimeHelpers.InitializeArray-backed initializer) silently never
-    // gets populated by this compiler: the static field stays a null
-    // handle, so indexing it reads garbage out of zero page instead of
-    // throwing -- confirmed live (a previous version of this code showed
-    // random characters/colors instead of the box, the first time this
-    // project ever exercised a `= { literal, literal, ... }` array field).
+    // The three tables (tbl_LevelMarkerChars/CharCol/Pixel) are the
+    // original's, in GameData.asm, read with C64.GetMemory like its other
+    // tables (tbl_KnightChars etc. in Wall.cs). (Small tables of the port's
+    // own are static readonly arrays: LevelPlay.HeartX, Rope.LowerX.)
     private const uint LevelMarkerChar = 99;
 
     // The score's last digit is in column 32 of row 0 (the header text has

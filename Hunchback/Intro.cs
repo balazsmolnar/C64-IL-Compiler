@@ -179,16 +179,9 @@ class Intro
         jump_ = (jump_ + 1) & 15;
     }
 
-    private static void JumpFrame()
-    {
-        var sprite = C64.Sprites.Sprite0;
-        if (jump_ < 6)
-            sprite.DataBlock = C64Address.FromLabel("spt_player_jump_left_0");
-        else if (jump_ < 10)
-            sprite.DataBlock = C64Address.FromLabel("spt_player_jump_left_1");
-        else
-            sprite.DataBlock = C64Address.FromLabel("spt_player_jump_left_2");
-    }
+    // He bounds to the left.
+    private static void JumpFrame() =>
+        C64.Sprites.Sprite0.DataBlock = Player.FrameAddress(true, Player.JumpFrame(jump_));
 
     // "FEATURING": he walks the wall to its end, then bounds back, and every
     // bound leaves a letter of THE BELLS behind; they flash.
@@ -201,21 +194,7 @@ class Intro
                 return;
             x_ = x_ + 2;
             sprite.X = x_;
-            switch (((uint)x_ >> 1) & 3)
-            {
-                case 0:
-                    sprite.DataBlock = C64Address.FromLabel("spt_player_right_0");
-                    break;
-                case 1:
-                    sprite.DataBlock = C64Address.FromLabel("spt_player_right_3");
-                    break;
-                case 2:
-                    sprite.DataBlock = C64Address.FromLabel("spt_player_right_1");
-                    break;
-                case 3:
-                    sprite.DataBlock = C64Address.FromLabel("spt_player_right_2");
-                    break;
-            }
+            sprite.DataBlock = Player.FrameAddress(false, Player.WalkFrame((uint)x_ >> 1));
             C64.Delay(4);
         }
 

@@ -626,7 +626,7 @@ One macro per IL   [43 B]
 
 ```screen
 1983     [=========      ] 17,408
-C# port  [===============] 31,315
+C# port  [===============] 30,727
 ```
 
 - **Visual (as built,** `Slides/Part3/HunchbackSlide.cs`**):** a band of
@@ -635,7 +635,7 @@ C# port  [===============] 31,315
   `hunchback_thumb`): char rows 3-17, from the bell tower to the pits,
   without the score panel and the ground; a guard thrusts his pike up as
   Quasimodo runs past. Under the split the heading, then one pair of bars
-  from cell 10 on rows 19-20, 6 px high, scaled so the port (31,315) is
+  from cell 10 on rows 19-20, 6 px high, scaled so the port (30,727) is
   160 px; the original's bar Grey3, the port's cyan; labels Grey3 from
   cell 2, byte counts white after the bars. Column budget: label 7 | gap
   1 | bar 20 | count 6 = 34. An earlier version split code and data into
@@ -649,7 +649,7 @@ C# port  [===============] 31,315
   The original is hand-written 6502: 17 kilobytes, code and data. The C#
   port: 31. Where does it go? Not the data: graphics, tables and text are
   the same size (9,979 and 9,524). It's the code: three times the
-  hand-written assembly (7,429 and 21,791). A stack
+  hand-written assembly (7,429 and 21,203). A stack
   machine pushes everything, and a C# `ulong` is 16 bits where the
   original used a byte. Every optimization in this compiler chips away at
   that bar, and every one of them had to be proven correct, which brings
@@ -659,10 +659,10 @@ C# port  [===============] 31,315
   whose memory map fills $3C00-$7FFF = 17,408 bytes: the sections of
   Main.asm (code) 7,429, Memory.asm (sprites 3,968, characters 1,728,
   title screen 1,606, tables 1,907, text 766) 9,979. The port:
-  `Hunchback\measure.bat` at the commit of this slide, the 64tass listing
+  `Hunchback\measure.bat` (re-measured with the last argument byte passed in A), the 64tass listing
   (`prg\dump.asm`): bytes on `.` lines (instructions, runtime included)
-  21,791, on `>` lines (data, the 13-byte BASIC line included) 9,524;
-  31,315 in all, 1.8x 17,408. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
+  21,203, on `>` lines (data, the 13-byte BASIC line included) 9,524;
+  30,727 in all, 1.77x 17,408, shown as 1.8x. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
   (the PITS scene build, see presentation_art.py).
 
 ### Slide 14 — Tests run on 6502
@@ -877,11 +877,12 @@ github.com/balazsmolnar/C64-IL-Compiler
   example. Write it without a comma, as the boot screen does. Report it
   with the commit it was measured on. Slide 8's Catacombs figure (10,478)
   is the same quantity ("left for more code, assets and the heap").
-- **As measured with the Hunchback slide** (13): program end `$C02C`,
-  + 56 + 85 (static frames), heap `$C0B9`: **2887 BYTES FREE** (the
+- **As measured with the Hunchback slide** (13): program end `$BE4A`,
+  + 56 + 85 (static frames), heap `$BED7`: **3369 BYTES FREE** (the
   runtime got 1,020 bytes smaller first: a smaller GC, shared routine
   endings, unused routines no longer linked; then this slide added its
-  463-byte picture and its code). Before, with the passes slide (and without "Borrow, not
+  463-byte picture and its code; then the compiler saved 482 more: empty
+  library calls dropped, the last argument byte passed in A). Before, with the passes slide (and without "Borrow, not
   build"): program end `$C4B4`, + 56 + 85 (static frames), heap `$C541`:
   **1727 BYTES FREE** (four digits, so "BYTES FREE" stays on the number's
   row). At the integration it was 1402 (heap `$C686`). The deck's heap

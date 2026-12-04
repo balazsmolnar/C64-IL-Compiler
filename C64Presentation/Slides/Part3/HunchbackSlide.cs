@@ -19,8 +19,8 @@ sealed class HunchbackSlide : Slide
     const uint BarRow = HeadingRow + 3;     // the original, then the port
     const uint BarColumn = Theme.Left + 8;  // the labels before it: 7 cells and a gap
     const ulong BarX = BarColumn * Theme.CellPixels;
-    // 160 px (20 cells) = the port, 31,315 bytes; the original to scale.
-    const ulong Original = 89, Port = 160;
+    // 160 px (20 cells) = the port, 30,727 bytes; the original to scale.
+    const ulong Original = 91, Port = 160;
 
     public static Slide Create() => new HunchbackSlide();
 
@@ -32,7 +32,7 @@ sealed class HunchbackSlide : Slide
         Master.Footer();
         Deck.Step();
         Bar(BarRow, "1983", Original, "17,408", Theme.Body);
-        Bar(BarRow + 1, "C# port", Port, "31,315", Theme.Accent);
+        Bar(BarRow + 1, "C# port", Port, "30,727", Theme.Accent);
     }
 
     // A label, a 6 px bar `length` pixels long, its byte count after it.

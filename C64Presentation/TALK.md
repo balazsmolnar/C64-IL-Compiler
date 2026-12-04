@@ -238,7 +238,7 @@ now.
 `[SPACE]` A C64 boots up saying "38911 BASIC bytes free". After all 17 slides,
 this deck still has...
 
-*(The number counts up.)* ...2887 bytes free.
+*(The number counts up.)* ...3369 bytes free.
 
 Thank you!
 

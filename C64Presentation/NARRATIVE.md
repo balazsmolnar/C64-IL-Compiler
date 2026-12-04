@@ -100,9 +100,9 @@ rts` is 8. We spend 4 more copying b to zero page. 12 is close to hand-written;
 
 **13. 1983 vs C#: 1.8x.** A full-resolution band of the Hunchback port (a
 guard's pike up as Quasimodo runs past) over one pair of bars: against the
-1983 original, hand-written 6502, the port is 31,315 bytes to 17,408, code and
+1983 original, hand-written 6502, the port is 30,727 bytes to 17,408, code and
 data together. Said, not shown: the data (graphics, tables, text) is the same
-size, 9,524 to 9,979; the code is three times as big, 21,791 to 7,429: a stack
+size, 9,524 to 9,979; the code is three times as big, 21,203 to 7,429: a stack
 machine, and 16-bit values where the original used bytes.
 
 ## Act 7: proof (slides 14-16, 2:15)
@@ -126,7 +126,7 @@ inspect locals and fields, edit a value, see registers and disassembly.
 **17. Thank you.** The C# and Commodore logos settle in. Then the callback:
 *"Remember slide one, 'this slide is a C# program'? So were the other
 sixteen."* A C64 boots with 38911 BASIC BYTES FREE; after all 17 slides this
-deck still has **2887 BYTES FREE**, counted up on screen. The talk ends on that
+deck still has **3369 BYTES FREE**, counted up on screen. The talk ends on that
 number.
 
 ## Running order
@@ -159,7 +159,7 @@ number.
 - **Honest limits.** Slide 4 shows what does not compile, and slide 16 admits
   that only the innermost method's locals are shown.
 - **Measured, not claimed.** Every number (46 passes, 43 to 12, -24%, over 700
-  tests, 1.8x the 1983 original, 2887 bytes free) was measured from this repo; `DECK.md` lists where.
+  tests, 1.8x the 1983 original, 3369 bytes free) was measured from this repo; `DECK.md` lists where.
 - **No live demo.** If time allows, the presenter can run `Demo` in VICE after
   slide 17, during questions.
 

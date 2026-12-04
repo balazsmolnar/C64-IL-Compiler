@@ -99,7 +99,7 @@ public class InterruptDispatchTests
             .ToArray());
 
         // OnInterrupt ends by chaining to whatever was previously at
-        // $0314/$0315 (jmp (zp_interrupt_saved_low)) -- C64_add_Interrupt
+        // $0314/$0315 (jmp (interrupt_saved_low)) -- C64_add_Interrupt
         // saved that from fresh, zero-initialized RAM here, so it chains
         // to $0000, which is also zero-initialized -- opcode $00 is BRK,
         // so execution halts there on its own. maxSteps is just a safety

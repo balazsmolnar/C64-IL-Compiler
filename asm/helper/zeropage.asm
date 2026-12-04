@@ -250,8 +250,10 @@ zp_tmp5 = $2c
 ; fix with no wider blast radius. $4b was chosen from a full zero-page
 ; diff survey across every ROM float routine this project calls (see
 ; SimpleEmulator.Test's DEBUG_ZeroPageFootprintOfEveryRoutine, or just
-; git log for this line) -- confirmed outside the touched set
-; ($22/$23/$24/$26/$61/$62/$65/$66/$69/$6a/$6e/$6f).
+; git log for this line) -- confirmed outside the touched set. That
+; survey was incomplete; the full set, measured over every routine the
+; runtime calls (SimpleEmulator.Test's RomZeroPageFootprintTests), is
+; $07 $0d $12 $22-$2a $47 $4e-$52 $56-$72 (most of it from SQR/SIN/COS/FOUT).
 stackPointer = $4b              ; index into the RAM evaluation stack (not the 6502 hardware stack)
 
 ; zp_interrupt_address is ALSO in that same touched set ($26, clobbered by
@@ -259,7 +261,7 @@ stackPointer = $4b              ; index into the RAM evaluation stack (not the 6
 ; self-contained fix (C64.Interrupt/C64_add_Interrupt's whole mechanism
 ; uses it, spanning asm/C64.asm and any C64Lib code that subscribes), so
 ; it's defensively saved/restored around the ROM-banked window instead --
-; see zp_flt_saved_interrupt_low/high below and floatBanking.asm. This
+; see flt_saved_interrupt_low/high above and floatBanking.asm. This
 ; also means bank_in_basic_rom/bank_out_basic_rom (floatBanking.asm) SEI/
 ; CLI their own critical section: OnInterrupt (asm/C64.asm) reads
 ; zp_interrupt_address_low/high to know where to dispatch, so an
@@ -269,8 +271,23 @@ stackPointer = $4b              ; index into the RAM evaluation stack (not the 6
 ; otherwise jump to garbage.
 zp_interrupt_address_low = $26  ; C64.Interrupt subscriber's address, set by C64_add_Interrupt
 zp_interrupt_address_high = $27
-zp_interrupt_saved_low = $52    ; whatever was at $0314/$0315 before C64_add_Interrupt installed OnInterrupt
-zp_interrupt_saved_high = $53
+
+; Not in zero page: the BASIC ROM's float routines write parts of it that
+; this map once thought free (SimpleEmulator.Test's
+; RomZeroPageFootprintTests measures exactly which bytes). $02a7-$02ff is
+; RAM that neither the KERNAL nor BASIC uses, and a value read only now and
+; then gains nothing from zero page.
+;  - interrupt_saved: whatever was at $0314/$0315 before C64_add_Interrupt
+;    installed OnInterrupt, which jumps through it on every interrupt. Was
+;    $52/$53, which MathF.Sqrt's ROM routine (SQR) writes.
+;  - flt_saved_interrupt: #bank_in_basic_rom/#bank_out_basic_rom's stash for
+;    zp_interrupt_address across a ROM call. Was $47/$48, which
+;    float.ToString's ROM routine (FOUT) writes, so the subscriber address
+;    came back wrong.
+interrupt_saved_low = $02a7
+interrupt_saved_high = $02a8
+flt_saved_interrupt_low = $02a9
+flt_saved_interrupt_high = $02aa
 
 ; Interrupt safety -- the contiguous transient-scratch range OnInterrupt
 ; (asm/C64.asm) saves to the hardware stack and restores around every
@@ -282,7 +299,7 @@ zp_interrupt_saved_high = $53
 ; if a handler clobbers it mid-macro, the interrupted macro's eventual
 ; `rts` jumps to garbage). Covers zp_tmp1/2, zp_tmp3/4/5, heap_tmp_pointer,
 ; the zp_param0-4 bank and every GC alias onto it, GC_SORT_TABLE, and
-; zp_flt_a/b/zp_flt_saved_interrupt_low/high below -- saved as
+; zp_flt_a/b below -- saved as
 ; one contiguous block (deliberately including the few currently-unclaimed
 ; bytes within it) rather than an exact enumerated list, so a *future*
 ; claim inside this range is automatically protected without anyone
@@ -462,11 +479,8 @@ zp_field_value_high = $fe        ; stfld16, stelem16: value being stored, high b
 zp_flt_a = $3d                   ; 5 bytes, $3d-$41
 zp_flt_b = $42                   ; 5 bytes, $42-$46
 
-; #bank_in_basic_rom/#bank_out_basic_rom's stash for zp_interrupt_address
-; across a ROM call -- see that name's own comment above for why this one
-; is saved/restored rather than relocated like stackPointer was.
-zp_flt_saved_interrupt_low = $47
-zp_flt_saved_interrupt_high = $48
+; ($47/$48 were #bank_in_basic_rom's interrupt-address stash, now
+; flt_saved_interrupt in RAM, see interrupt_saved above.)
 
 ; conv_int_to_float/conv_uint_to_float (float.asm) stash the 16-bit
 ; sign/zero-extended source value across the two zp_flt_a bytes before
@@ -498,9 +512,9 @@ zp_flt_int_hi = zp_flt_a + 1
 ; just grepped for a same-named equate:
 ;   1. Not claimed by any other equate in this file (checked).
 ;   2. Inside $20-$48 (checked) -- so OnInterrupt's save/restore covers it.
-;   3. NOT in the BASIC ROM float-routine "touched set" ($22/$23/$24/$26/
-;      $61/$62/$65/$66/$69/$6a/$6e/$6f, see zp_flt_saved_interrupt's
-;      comment) -- $24 looked free by check 1 alone but is actually FCOMP
+;   3. NOT in the BASIC ROM float-routine "touched set" (see
+;      stackPointer's comment; then thought to be $22/$23/$24/$26/$61/$62/
+;      $65/$66/$69/$6a/$6e/$6f, which missed $25, see zp_local0 below) -- $24 looked free by check 1 alone but is actually FCOMP
 ;      scratch; excluded for exactly that reason. A leaf method (no calls
 ;      at all, so no ROM float call can run during it) wouldn't strictly
 ;      need this check, but it's kept as a second independent safety net
@@ -541,8 +555,19 @@ zp_flt_int_hi = zp_flt_a + 1
 ; leaf method in the whole program; if a method has more eligible locals
 ; than the pool size, the rest simply stay on the locals stack as before
 ; (a size/speed miss, never a correctness issue).
-zp_local0 = $25
-zp_local2 = $2a
+; zp_local0 was $25 until a float compare (FCOMP writes $24/$25) was found
+; to clobber it: a method may compare floats (Clt/Blt are "safe" opcodes)
+; while a promoted local is live. Every byte of the interrupt-saved range
+; is claimed by something a promoted-local method may run (GC_Collect's
+; sort table is $3b-$3c, for one), so it moved to $53, free since the saved
+; IRQ vector went to RAM and written by no ROM routine; OnInterrupt
+; (asm/C64.asm) saves it with zp_local4-7.
+zp_local0 = $53
+; zp_local2 was $2a, which FDIV/FOUT/SQR/SIN/COS write: harmless only
+; because a method using them is never a promotion candidate (Div and
+; calls are not "safe" opcodes). $48 (free since the interrupt stash moved
+; to RAM) is written by no ROM routine and is in the interrupt-saved range.
+zp_local2 = $48
 zp_local3 = $2b
 
 ; zp_local4-7: a second batch, added later, from $49/$4a/$4c/$4d -- the

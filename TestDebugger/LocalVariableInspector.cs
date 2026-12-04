@@ -65,7 +65,7 @@ class LocalVariableInspector
     // check this first for a LOCAL (never a parameter or `this`, same
     // restriction the real pass itself has). Hardcoded, not resolved via
     // DebugMapModel.ResolveLabelAddress: zp_local* are `.EQU`-style
-    // constants (`zp_local0 = $25`, asm/helper/zeropage.asm), not real
+    // constants (`zp_local0 = $53`, asm/helper/zeropage.asm), not real
     // memory labels, so 64tass's own .labels export never includes them
     // at all (confirmed empirically -- only genuine labels like
     // localsStack show up there). Keep in sync with zeropage.asm's own
@@ -74,8 +74,8 @@ class LocalVariableInspector
     // field access), see that file's own comment.
     private static readonly Dictionary<string, int> PromotedLocalAddresses = new()
     {
-        ["zp_local0"] = 0x25,
-        ["zp_local2"] = 0x2a,
+        ["zp_local0"] = 0x53,
+        ["zp_local2"] = 0x48,
         ["zp_local3"] = 0x2b,
         ["zp_local4"] = 0x49,
         ["zp_local5"] = 0x4a,

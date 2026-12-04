@@ -72,9 +72,9 @@ bank_in_basic_rom .macro
   php
   sei
   lda zp_interrupt_address_low
-  sta zp_flt_saved_interrupt_low
+  sta flt_saved_interrupt_low
   lda zp_interrupt_address_high
-  sta zp_flt_saved_interrupt_high
+  sta flt_saved_interrupt_high
   lda #$07
   sta $01
 .endm
@@ -89,9 +89,9 @@ bank_out_basic_rom .macro
   pha
   lda #$06
   sta $01
-  lda zp_flt_saved_interrupt_low
+  lda flt_saved_interrupt_low
   sta zp_interrupt_address_low
-  lda zp_flt_saved_interrupt_high
+  lda flt_saved_interrupt_high
   sta zp_interrupt_address_high
   pla
   plp

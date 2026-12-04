@@ -777,9 +777,9 @@ C64_add_Interrupt
     lda graphics_split_active
     beq C64_add_Interrupt_Direct
     lda graphics_split_chain
-    sta zp_interrupt_saved_low
+    sta interrupt_saved_low
     lda graphics_split_chain+1
-    sta zp_interrupt_saved_high
+    sta interrupt_saved_high
     lda #< OnInterrupt
     sta graphics_split_chain
     lda #> OnInterrupt
@@ -788,9 +788,9 @@ C64_add_Interrupt
 C64_add_Interrupt_Direct
 .endif
     lda $0314
-    sta zp_interrupt_saved_low
+    sta interrupt_saved_low
     lda $0315
-    sta zp_interrupt_saved_high
+    sta interrupt_saved_high
 
     lda #< OnInterrupt
     sta $0314
@@ -842,6 +842,8 @@ OnInterrupt
     ; instead of being folded into the main loop, which would otherwise
     ; need a mid-loop skip for stackPointer. See zp_local0's own comment
     ; in zeropage.asm for why these 4 need protecting here at all.
+    lda zp_local0               ; $53, also outside the block
+    pha
     lda zp_local4
     pha
     lda zp_local5
@@ -900,8 +902,10 @@ On_Interrupt_Ret
     pla
     sta zp_local4
     pla
+    sta zp_local0
+    pla
     sta $01
-    jmp (zp_interrupt_saved_low)
+    jmp (interrupt_saved_low)
     rti
 .endif
 

@@ -52,7 +52,8 @@ class ILLibraryUsagePass : ICompilerMethodPass
             if (!isLibraryCall && !isMathF)
                 continue;
 
-            context.CompilerContext.UsedLibraryLabels.Add(method.GetLabel());
+            if (!Compiler.Ops.OpCall.NoCodeLibraryRoutines.Contains(method.GetLabel()))
+                context.CompilerContext.UsedLibraryLabels.Add(method.GetLabel());
         }
     }
 }

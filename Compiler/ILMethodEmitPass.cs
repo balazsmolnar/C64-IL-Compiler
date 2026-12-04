@@ -67,10 +67,19 @@ class ILMethodEmitPass : ICompilerMethodPass
             output.WriteLine($"    ; static frame: StaticFrames+{frame.Offset}, {frame.Size} bytes{(frame.CalleePulls ? ", callee pulls" : "")}");
             if (frame.CalleePulls)
             {
-                // Save the return address in the frame's bottom two bytes,
-                // then pull the arguments into their slots.
-                output.WriteLine($"    pla\n    sta SF_TOP-{frame.ReturnAddressRel}\n    pla\n    sta SF_TOP-{frame.ReturnAddressRel}+1");
+                // The last argument byte arrives in A (OpCall.CalleePullsCall):
+                // store it, save the return address in the frame's bottom two
+                // bytes, then pull the other arguments into their slots.
                 var pulls = Compiler.Ops.OpCall.StaticFramePulls(frame);
+                if (frame.ParameterBytes > 0)
+                {
+                    // The first pull's "pla\n    sta ...[\n    tax\n    inc ...]".
+                    var rest = pulls.Substring("pla\n    ".Length);
+                    var next = rest.IndexOf("pla\n", StringComparison.Ordinal);
+                    output.WriteLine("    " + (next < 0 ? rest : rest.Substring(0, next)).TrimEnd());
+                    pulls = next < 0 ? "" : rest.Substring(next);
+                }
+                output.WriteLine($"    pla\n    sta SF_TOP-{frame.ReturnAddressRel}\n    pla\n    sta SF_TOP-{frame.ReturnAddressRel}+1");
                 if (pulls.Length > 0)
                     output.WriteLine("    " + pulls.TrimEnd());
             }

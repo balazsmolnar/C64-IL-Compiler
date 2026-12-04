@@ -93,8 +93,8 @@ Flag_Screen_SetChar = 0
 .if Flag_Screen_SetChar
 
 Screen_SetChar
+    sta zp_param4_low               ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int zp_param4_low
     #stack_pull_int zp_param3_low
     #stack_pull_int zp_param2_low
     #stack_pull_int zp_param1_low
@@ -122,8 +122,8 @@ Flag_Screen_Write = 0
 .if Flag_Screen_Write
 
 Screen_Write
+    sta zp_param4_low               ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int zp_param4_low
     #stack_pull_pointer zp_param3_low
     #stack_pull_int zp_param2_low
     #stack_pull_int zp_param1_low
@@ -220,8 +220,8 @@ Flag_C64_CopyMemory = 0
 ; to a lower address is not. Y runs size-1 .. 1 in the loop (lda sets Z, so
 ; the loop tests dey's), then offset 0 after it.
 C64_CopyMemory
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_pointer zp_param3_low
     #stack_pull_pointer zp_param4_low
     dey
@@ -502,8 +502,8 @@ Flag_C64_FillMemory = 0
 ; C64.FillMemory(dest, value, size): value into dest .. dest+size-1, size
 ; 1-255, 0 = 256. sta leaves the flags alone: bne tests dey's result.
 C64_FillMemory
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_int_x
     #stack_pull_pointer zp_param4_low
     txa
@@ -520,8 +520,8 @@ Flag_C64_GetMemory = 0
 .if Flag_C64_GetMemory
 
 C64_GetMemory
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_pointer zp_param4_low
     lda (zp_param4_low),y
     stack_push_int_a
@@ -626,8 +626,8 @@ c64_delay_last_hi .byte 0
 c64_delay_s50 .byte 0
 
 C64_Delay
+    tax                          ; X = s50, the last argument: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_x              ; X = s50
     stx c64_delay_s50
 
     lda c64_delay_init

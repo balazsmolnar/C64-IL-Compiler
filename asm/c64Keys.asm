@@ -11,10 +11,9 @@ Flag_C64_IsKeyPressed = 0
 
 C64_IsKeyPressed:
 
+    tax                          ; the key, the last argument: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int zp_param2_low
     sei
-    ldx zp_param2_low
 
     lda #$ff
     sta ddra

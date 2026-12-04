@@ -64,6 +64,9 @@ class ILEntryPointPass : ICompilerPass
         bool callerStores = frame != null && !frame.CalleePulls;
         if (callerStores)
             sb.Append(OpCall.StaticFramePulls(frame).Replace("\n    ", "\n"));
+        // A callee-pulls frame takes its last argument byte in A.
+        if (frame is { CalleePulls: true, ParameterBytes: > 0 })
+            sb.Append("pla\n");
         sb.Append($"jsr {main.GetLabel()}");
 
         // An int Main's result: in A/X for a caller-stores static frame,

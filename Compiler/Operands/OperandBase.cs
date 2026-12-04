@@ -165,6 +165,9 @@ class OpCall : OpBase
                 return "; base constructor";
             return string.Join("\n    ", Enumerable.Repeat("pla", ConstructorSupport.ArgumentBytes(target) + 1));
         }
+        // A library routine with no code (NoCodeLibraryRoutines): no call.
+        if (!operation.Optimized && target != null && NoCodeLibraryRoutines.Contains(target.GetLabel()))
+            return $"; {target.GetLabel()}: no code";
         if (!operation.Optimized)
             EnsureCallIsResolvable(context, operation);
         var text = base.Emit(context, operation);
@@ -172,9 +175,42 @@ class OpCall : OpBase
             return text;
         var callee = context.CompilerContext.Assembly.ManifestModule.ResolveMethod((int)operation.OriginalParameter) as MethodBase;
         var frame = context.CompilerContext.GetStaticFrame(callee);
-        // A callee-pulls frame takes its arguments off the stack itself.
-        return frame == null || frame.CalleePulls ? text : StaticFrameCall(frame, text);
+        if (frame == null)
+            return ArgInARoutines.Contains(callee.GetLabel()) ? "#stack_pull_int_a\n    " + text : text;
+        return frame.CalleePulls ? CalleePullsCall(frame, text) : StaticFrameCall(frame, text);
     }
+
+    // Call into a callee-pulls static-frame method: it takes its arguments
+    // off the stack itself, all but the last byte pushed, which arrives in
+    // A (the callee stores it first, ILMethodEmitPass). The pull is usually
+    // dropped by TopOfStackInA: the value is still in A from its producer.
+    internal static string CalleePullsCall(StaticFrameInfo frame, string jsr) =>
+        frame.ParameterBytes > 0 ? "#stack_pull_int_a\n    " + jsr : jsr;
+
+    // C64Lib routines that only return: C64.Sprites (a zero-size handle) and
+    // SpriteCollection[i] (a sprite is its number, already on the stack). A
+    // call to one is dropped, and ILLibraryUsagePass does not link it.
+    // (C64.Sound is not one: it pushes a one-byte handle.)
+    // C64Lib routines that take their last argument byte (the top of the
+    // stack) in A, like a callee-pulls static frame (CalleePullsCall): each
+    // stores it, with tay/tax/sta, before it saves its return address and
+    // pulls the rest, so the caller's pha/pla pair goes (TopOfStackInA).
+    // A routine is listed only after its entry was changed that way, and
+    // only C# calls reach it: nothing in asm/ calls these.
+    internal static readonly HashSet<string> ArgInARoutines = new()
+    {
+        "Sprite_set_DataBlock", "Sprite_set_X", "Sprite_set_Y", "Sprite_set_Visible", "Sprite_set_Color",
+        "SpriteCollection_set_VisibleMask",
+        "Screen_SetChar", "Screen_Write",
+        "C64_CopyMemory", "C64_FillMemory", "C64_GetMemory", "C64_Delay", "C64_IsKeyPressed",
+        "Sound_PlayEffectReg2",
+    };
+
+    internal static readonly HashSet<string> NoCodeLibraryRoutines = new()
+    {
+        "C64_get_Sprites",
+        "SpriteCollection_get_Item",
+    };
 
     // Call into a static-frame method (ILStaticFramePass): the arguments
     // are on the evaluation stack already; pull them into the callee's
@@ -470,7 +506,7 @@ class OpNewObj : OpBase
                     context.CompilerContext.UsedLibraryLabels.Add("NewObjInsertThis");
                 var jsr = $"jsr {method.GetLabel()}";
                 var frame = context.CompilerContext.GetStaticFrame(method);
-                var call = frame == null || frame.CalleePulls ? jsr : OpCall.StaticFrameCall(frame, jsr);
+                var call = frame == null ? jsr : frame.CalleePulls ? OpCall.CalleePullsCall(frame, jsr) : OpCall.StaticFrameCall(frame, jsr);
                 return $"#newObjCtor {parts[0]}, {parts[1]}, {parts[2]}, {argBytes}\n    {call}";
             }
             default:

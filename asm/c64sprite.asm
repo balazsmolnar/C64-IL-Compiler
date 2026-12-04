@@ -154,10 +154,8 @@ Flag_SpriteCollection_set_VisibleMask = 0
 .if Flag_SpriteCollection_set_VisibleMask
 
 SpriteCollection_set_VisibleMask:
-    #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_a
-    sta spriteEnabled
-    #stack_return_to_saved_address zp_tmp1_low
+    sta spriteEnabled            ; the only argument: in A (OpCall.ArgInARoutines)
+    rts
 .endif
 
 ; SpriteCollection.ExpandXMask / ExpandYMask: one bit per sprite, $D01D /
@@ -382,8 +380,8 @@ Flag_Sprite_set_Visible = 0
 .if Flag_Sprite_set_Visible
 
 Sprite_set_Visible:
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_int_x
 
     lda sprite_bit_table, x
@@ -516,8 +514,8 @@ Flag_Sprite_set_DataBlock = 0
 .if Flag_Sprite_set_DataBlock
 
 Sprite_set_DataBlock:
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_int zp_param2_low
     #stack_pull_int_x
     tya
@@ -572,8 +570,8 @@ Flag_Sprite_set_Color = 0
 .if Flag_Sprite_set_Color
 
 Sprite_set_Color:
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_int_x
     tya
     sta spriteColor,x
@@ -586,8 +584,8 @@ Flag_Sprite_set_X = 0
 .if Flag_Sprite_set_X
 
 Sprite_set_X:
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_int zp_param1_low
     #stack_pull_int_a
     asl
@@ -615,8 +613,8 @@ Flag_Sprite_set_Y = 0
 .if Flag_Sprite_set_Y
 
 Sprite_set_Y:
+    tay                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
-    #stack_pull_int_y
     #stack_pull_int_a
     asl
     tax

@@ -55,10 +55,10 @@ Flag_Sound_PlayEffectReg2 = 0
 .if Flag_Sound_PlayEffectReg2
 
 Sound_PlayEffectReg2:
+    tax                          ; last argument byte: in A (OpCall.ArgInARoutines)
     #stack_save_return_adress zp_tmp1_low
     lda #0
     sta $D40B
-    #stack_pull_int_x
     #stack_pull_int $D40D
     #stack_pull_int $D40C
     #stack_pull_int $D409

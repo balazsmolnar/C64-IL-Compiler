@@ -1,42 +1,71 @@
 using System;
-using System.Runtime.CompilerServices;
 using C64Lib;
 
 namespace Demo;
 
-// Continuously rotating wireframe cube: 8-vertex/12-edge projection.
-// cosAy_/sinAy_ and cosAx_/sinAx_ each advance every frame via the
-// angle-addition formulas (cos(a+d)=cos(a)cos(d)-sin(a)sin(d),
-// sin(a+d)=sin(a)cos(d)+cos(a)sin(d)) -- cheaper than calling
-// MathF.Cos/Sin every frame -- at different, unsynchronized rates (0.15
-// vs 0.08 radians/frame) so the combined tumble doesn't repeat on a
-// simple, visually-obvious cycle the way two equal rates would.
+// Continuously rotating solid cube: 8-vertex/6-face projection, in integer
+// (fixed-point) arithmetic only -- a float multiply in the BASIC ROM costs
+// about 2,000 cycles, a 16-bit integer one a tenth of that.
+//
+// Units: coordinates are in quarter pixels (Quarter); sines are tabled as
+// 64 * sin (SinX) or Quarter * CubeSize * sin (SinY, the way BuildBasis
+// uses them), over a whole turn, with MathF.Sin at start-up (BuildTables):
+// floats only there, none in the rendering loop. The two rotation angles advance one table
+// step every frame at different, unsynchronized rates (40 and 80 steps a
+// turn, about 0.16 and 0.08 radians a frame), so the combined tumble doesn't
+// repeat on a simple, visually-obvious cycle the way two equal rates would.
+//
+// long is 16-bit and signed here, and >> on it shifts logically, so a
+// signed value is scaled down by adding a bias, shifting it as a ulong and
+// taking the bias off again (Shift6/Shift8). Every product stays within
+// +-32767.
 //
 // Initialised through Init(), not a constructor body: this compiler never
 // runs a constructor body for an ordinary class (OpNewObj hardcodes no ctor
 // call) and now rejects one at compile time -- see Compiler/Operands/
 // OperandBase.cs.
 //
-// No double buffering exists in this graphics library, so each frame erases
-// the previous one and draws the new one -- but UpdateEdges interleaves
-// erase-this-edge/draw-its-replacement one edge at a time, not "erase all
-// 12, then draw all 12": the latter makes the whole cube vanish for a
-// moment every frame (visible as blinking).
+// Without double buffering each frame erases the previous one and draws the
+// new one face by face (UpdateFaces), not "erase all, then draw all": the
+// latter makes the whole cube vanish for a moment every frame (blinking).
 //
-// CubeSize/CamDist/CenterX/Y keep every projected coordinate inside 0-255:
-// this compiler's float->int conversion is 8-bit, so a value reaching 256+
-// would silently wrap. zOffset_ (see Project/ProjectNeg) also bounces the
-// cube closer to/farther from the camera -- MinCenterX/MaxCenterX/
-// MinCenterY/MaxCenterY are sized for the larger on-screen extent that
-// produces at its closest point, not just the base ~46 pixel extent.
+// The bounds below keep every projected coordinate inside 0-255 (the
+// vertices are uint, 8 bits here) and the cube on the 200-line screen,
+// including at its closest (zOffset_ == MinZOffset), where it looks
+// largest.
 class RotatingCube
 {
-    float cosAy_, sinAy_, cosAx_, sinAx_;
-    float cosStepY_, sinStepY_, cosStepX_, sinStepX_;
-    // Rotated cube axes, see BuildBasis -- all 8 of these (not just
-    // ax_/ay_/az_/cx_/cy_/cz_) are recomputed every frame now that both
-    // cosAy_/sinAy_ AND cosAx_/sinAx_ animate.
-    float ax_, ay_, az_, cx_, cy_, cz_, by_, bz_;
+    const long Quarter = 4;                         // units per pixel
+    const long CubeSize = 20;                       // half-edge, pixels
+    const long CubeQ = CubeSize * Quarter;
+    const long CamDist = 150;                       // pixels
+    // A face is visible when its normal's z is below -CubeSize/CamDist; az_,
+    // bz_ and cz_ are those normals times CubeQ: 80 * 20/150 = 10.7.
+    const long FaceTolerance = 11;
+    const long MinZOffset = -25 * Quarter;
+    const long MaxZOffset = 25 * Quarter;
+    const long MinCenterX = 65;
+    const long MaxCenterX = 185;
+    const long MinCenterY = 65;
+    const long MaxCenterY = 130;
+
+    const uint StepsY = 40;
+    const uint StepsX = 80;
+    // CubeQ * sin(2 pi i / 40) and 64 * sin(2 pi i / 80), built in Init.
+    static readonly int[] SinY = new int[StepsY];
+    static readonly int[] SinX = new int[StepsX];
+    // Perspective: 64 * CamDist / d for a distance d of 85 to 210 pixels
+    // (the cube's centre is CamDist +- 25 away, a step more before it
+    // bounces, and its corners up to 35 more), built in Init.
+    const uint MinDistance = 85;
+    const uint Distances = 126;
+    static readonly uint[] Recip = new uint[Distances];
+
+    uint angleY_, angleX_;
+    // Rotated cube axes, see BuildBasis.
+    long ax_, ay_, az_, cx_, cy_, cz_, by_, bz_;
+    // Quarter * CamDist + zOffset_, for this frame's projections.
+    long camZ_;
     uint lastVx_, lastVy_;
 
     uint pvx0_, pvy0_, pvx1_, pvy1_, pvx2_, pvy2_, pvx3_, pvy3_;
@@ -52,35 +81,11 @@ class RotatingCube
     uint ppvx4_, ppvy4_, ppvx5_, ppvy5_, ppvx6_, ppvy6_, ppvx7_, ppvy7_;
     bool pvisXp_, pvisXn_, pvisYp_, pvisYn_, pvisZp_, pvisZn_;
 
-    // The cube's screen position moves every frame and bounces off the
-    // edges. Bounds keep every projected vertex inside 0-255 (8-bit
-    // float->int, see class comment) and inside the 200-line screen: the
-    // cube extends ~46 pixels from its center at its BASE distance, but
-    // up to ~60 at its closest (zOffset_ == MinZOffset) once perspective
-    // is included -- see the margin constants below.
-    float centerX_, centerY_;
-    float velX_, velY_;
-
-    // Distance toward (negative) or away from (positive) the camera, on
-    // top of CubeCamDist itself -- see Project/ProjectNeg. Bounces the
-    // same way centerX_/centerY_ do.
-    float zOffset_, velZ_;
-
-    const float CubeSize = 20f;      // half-edge length
-    const float CubeCamDist = 150f;  // pseudo-perspective "camera" distance
-    const float FaceTolerance = CubeSize * CubeSize / CubeCamDist;  // see UpdateEdges
-    // +-25: keeps CubeCamDist + z + zOffset_ (z as low as -CubeSize*
-    // sqrt(3) =~ -34.6 at a corner) comfortably positive (>= ~90) even at
-    // its closest, so the projection scale never blows up or flips sign.
-    const float MinZOffset = -25f;
-    const float MaxZOffset = 25f;
-    // Margins leave room for one frame's overshoot (velocity is applied
-    // before the bounds check) on top of the worst-case ~60 pixel extent
-    // (at zOffset_ == MinZOffset, the closest/largest-looking point).
-    const float MinCenterX = 65f;
-    const float MaxCenterX = 185f;
-    const float MinCenterY = 65f;
-    const float MaxCenterY = 130f;
+    // The cube's screen position (pixels) and its distance on top of
+    // CamDist (quarter pixels; negative is closer) move every frame and
+    // bounce off their bounds.
+    long centerX_, centerY_, zOffset_;
+    long velX_, velY_, velZ_;
 
     // One color per axis pair of faces -- Background is deliberately not
     // used here (see Program.cs): a face fill using the same color as the
@@ -91,20 +96,15 @@ class RotatingCube
 
     public void Init()
     {
-        cosAx_ = MathF.Cos(0.4f);
-        sinAx_ = MathF.Sin(0.4f);
-        cosAy_ = 1f;
-        sinAy_ = 0f;
-        cosStepY_ = MathF.Cos(0.15f);
-        sinStepY_ = MathF.Sin(0.15f);
-        cosStepX_ = MathF.Cos(0.08f);
-        sinStepX_ = MathF.Sin(0.08f);
-        centerX_ = 128f;
-        centerY_ = 100f;
-        velX_ = 4f;
-        velY_ = 3f;
-        zOffset_ = 0f;
-        velZ_ = 1.5f;
+        BuildTables();
+        angleY_ = 0;
+        angleX_ = 5;    // an initial tilt of about 0.4 radians
+        centerX_ = 128;
+        centerY_ = 100;
+        velX_ = 4;
+        velY_ = 3;
+        zOffset_ = 0;
+        velZ_ = 6;      // 1.5 pixels
 
         // C64.Screen.DoubleBuffered lets one build be compared both ways
         // (patch its own backing byte to see the flicker the double
@@ -114,18 +114,61 @@ class RotatingCube
         if (doubleBuffered_)
         {
             // Buffer 0 is being shown; draw into the hidden buffer 1. Both
-            // buffers' color matrices already have the 3 face colors --
-            // Program.cs's own SetBitmapColors (called before Init) fills
-            // both whenever double buffering is compiled in (which it is,
-            // via the SetDrawBuffer call right below), so nothing further
-            // is needed here.
+            // buffers' color matrices already have the 3 face colors
+            // (Program.cs's SetBitmapColors fills both whenever double
+            // buffering is compiled in).
             C64.Screen.SetDrawBuffer(1);
         }
     }
 
+    // The only float arithmetic left, once at start-up: MathF.Sin through the
+    // BASIC ROM. (float -> int is 8 bits here, which every table value fits.)
+    static void BuildTables()
+    {
+        BuildSines(SinY, StepsY, CubeQ);
+        BuildSines(SinX, StepsX, 64f);
+        for (uint i = 0; i < Distances; i++)
+        {
+            ulong d = i + MinDistance;
+            Recip[i] = (uint)((64UL * CamDist + d / 2) / d);
+        }
+    }
+
+    // scale * sin of a whole turn in `steps` steps (a multiple of 4). Only the
+    // first quarter goes through the ROM (about 8,000 instructions a call);
+    // the rest mirrors it: sin(pi - a) = sin(a), sin(pi + a) = -sin(a).
+    static void BuildSines(int[] sines, uint steps, float scale)
+    {
+        uint half = steps / 2;
+        for (uint i = 0; i <= steps / 4; i++)
+        {
+            int value = Round(scale * MathF.Sin(i * (2f * MathF.PI / steps)));
+            sines[i] = value;
+            sines[half - i] = value;
+            sines[half + i] = -value;
+            if (i > 0)
+                sines[steps - i] = -value;
+        }
+    }
+
+    // To the nearest whole number, for -127..127.
+    static int Round(float value)
+    {
+        bool negative = value < 0f;
+        return (int)(negative ? value - 0.5f : value + 0.5f);
+    }
+
+    // value / 64 and value / 256, rounded down, for -32768..32767.
+    static long Shift6(long value) => (long)((ulong)(value + 32768) >> 6) - 512;
+    static long Shift8(long value) => (long)((ulong)(value + 32768) >> 8) - 128;
+
+    static uint Next(uint step, uint steps) => step + 1 == steps ? 0 : step + 1;
+    static uint QuarterTurn(uint step, uint steps) => step + steps / 4 < steps ? step + steps / 4 : step + steps / 4 - steps;
+
     public void Step()
     {
         BuildBasis();
+        camZ_ = Quarter * CamDist + zOffset_;
 
         // Every vertex is (+-1,+-1,+-1)*CubeSize, so its rotated position is
         // +-A +-B +-C (the rotated axis vectors, size folded in). Opposite
@@ -133,17 +176,17 @@ class RotatingCube
         // the other 4 use ProjectNeg (which projects -p without negating).
         //   v6 = P6   v0 = -P6     v7 = P7   v1 = -P7
         //   v2 = P2   v4 = -P2     v3 = P3   v5 = -P3
-        float bcx = cx_;
-        float bcy = by_ + cy_;
-        float bcz = bz_ + cz_;
-        float bmcx = -cx_;
-        float bmcy = by_ - cy_;
-        float bmcz = bz_ - cz_;
+        long bcx = cx_;
+        long bcy = by_ + cy_;
+        long bcz = bz_ + cz_;
+        long bmcx = -cx_;
+        long bmcy = by_ - cy_;
+        long bmcz = bz_ - cz_;
 
-        float p6x = ax_ + bcx; float p6y = ay_ + bcy; float p6z = az_ + bcz;
-        float p7x = bcx - ax_; float p7y = bcy - ay_; float p7z = bcz - az_;
-        float p2x = ax_ + bmcx; float p2y = ay_ + bmcy; float p2z = az_ + bmcz;
-        float p3x = bmcx - ax_; float p3y = bmcy - ay_; float p3z = bmcz - az_;
+        long p6x = ax_ + bcx; long p6y = ay_ + bcy; long p6z = az_ + bcz;
+        long p7x = bcx - ax_; long p7y = bcy - ay_; long p7z = bcz - az_;
+        long p2x = ax_ + bmcx; long p2y = ay_ + bmcy; long p2z = az_ + bmcz;
+        long p3x = bmcx - ax_; long p3y = bmcy - ay_; long p3z = bmcz - az_;
 
         ProjectNeg(p6x, p6y, p6z); uint vx0 = lastVx_; uint vy0 = lastVy_;
         ProjectNeg(p7x, p7y, p7z); uint vx1 = lastVx_; uint vy1 = lastVy_;
@@ -171,88 +214,64 @@ class RotatingCube
         pvx4_ = vx4; pvy4_ = vy4; pvx5_ = vx5; pvy5_ = vy5;
         pvx6_ = vx6; pvy6_ = vy6; pvx7_ = vx7; pvy7_ = vy7;
 
-        float newCosAy = cosAy_ * cosStepY_ - sinAy_ * sinStepY_;
-        float newSinAy = sinAy_ * cosStepY_ + cosAy_ * sinStepY_;
-        cosAy_ = newCosAy;
-        sinAy_ = newSinAy;
+        angleY_ = Next(angleY_, StepsY);
+        angleX_ = Next(angleX_, StepsX);
 
-        float newCosAx = cosAx_ * cosStepX_ - sinAx_ * sinStepX_;
-        float newSinAx = sinAx_ * cosStepX_ + cosAx_ * sinStepX_;
-        cosAx_ = newCosAx;
-        sinAx_ = newSinAx;
-
-        centerX_ = centerX_ + velX_;
-        centerY_ = centerY_ + velY_;
-        zOffset_ = zOffset_ + velZ_;
-        // Comparisons go through bool locals: this compiler has compare
-        // macros that produce a value (#compareGreaterflt etc.) but no
-        // fused float compare-and-branch (#branch_greaterflt), which
-        // `if (a > b)` would compile to.
-        bool tooRight = centerX_ > MaxCenterX;
-        bool tooLeft = centerX_ < MinCenterX;
-        bool tooLow = centerY_ > MaxCenterY;
-        bool tooHigh = centerY_ < MinCenterY;
-        bool tooFar = zOffset_ > MaxZOffset;
-        bool tooClose = zOffset_ < MinZOffset;
-        if (tooRight || tooLeft)
+        centerX_ += velX_;
+        centerY_ += velY_;
+        zOffset_ += velZ_;
+        if (centerX_ > MaxCenterX || centerX_ < MinCenterX)
             velX_ = -velX_;
-        if (tooLow || tooHigh)
+        if (centerY_ > MaxCenterY || centerY_ < MinCenterY)
             velY_ = -velY_;
-        if (tooFar || tooClose)
+        if (zOffset_ > MaxZOffset || zOffset_ < MinZOffset)
             velZ_ = -velZ_;
     }
 
     // The rotated cube axes (X/Y/Z unit vectors after rotating about Y then
-    // X, scaled by CubeSize): 8 float multiplies per frame instead of
-    // rotating all 8 vertices separately (~11 multiplies each). B.x is 0.
+    // X, times CubeQ). B.x is 0.
     //   X axis -> (ax_, ay_, az_)   Y axis -> (0, by_, bz_)   Z axis -> (cx_, cy_, cz_)
-    // by_/bz_ used to be computed once in Init() (cosAx_/sinAx_ were a
-    // fixed initial tilt, never animated) -- now that cosAx_/sinAx_ also
-    // advance every frame (see Step/the class comment), they're folded
-    // back into the result of that rotation here instead, same as
-    // ax_/ay_/az_/cx_/cy_/cz_ already were.
     void BuildBasis()
     {
-        float sc = CubeSize * cosAy_;
-        float ss = CubeSize * sinAy_;
-        by_ = CubeSize * cosAx_;
-        bz_ = CubeSize * sinAx_;
+        long sc = SinY[QuarterTurn(angleY_, StepsY)];     // CubeQ * cos
+        long ss = SinY[angleY_];
+        long cosAx = SinX[QuarterTurn(angleX_, StepsX)];  // 64 * cos
+        long sinAx = SinX[angleX_];
+        by_ = Shift6(CubeQ * cosAx);
+        bz_ = Shift6(CubeQ * sinAx);
         ax_ = sc;
-        ay_ = ss * sinAx_;
-        az_ = -(ss * cosAx_);
+        ay_ = Shift6(ss * sinAx);
+        az_ = -Shift6(ss * cosAx);
         cx_ = ss;
-        cy_ = -(sc * sinAx_);
-        cz_ = sc * cosAx_;
+        cy_ = -Shift6(sc * sinAx);
+        cz_ = Shift6(sc * cosAx);
     }
 
-    // Perspective-projects a rotated point (x, y, z) into lastVx_/lastVy_;
-    // two output fields because this compiler supports neither tuples nor
-    // out params. zOffset_ shifts the whole cube's apparent distance from
-    // the camera (see the class comment and MinZOffset/MaxZOffset) --
-    // added on top of z itself, not folded into CubeCamDist, since it's a
-    // per-frame bounce, not a compile-time constant.
-    void Project(float x, float y, float z)
+    // Perspective-projects a rotated point (x, y, z), in quarter pixels,
+    // into lastVx_/lastVy_; two output fields because this compiler
+    // supports neither tuples nor out params. x * Recip is the screen offset
+    // times 256 (Quarter * 64).
+    void Project(long x, long y, long z)
     {
-        float scale = CubeCamDist / (CubeCamDist + z + zOffset_);
-        lastVx_ = (uint)(centerX_ + x * scale);
-        lastVy_ = (uint)(centerY_ - y * scale);
+        uint scale = Recip[(uint)((ulong)(camZ_ + z) / (ulong)Quarter - MinDistance)];
+        lastVx_ = (uint)(centerX_ + Shift8(x * scale));
+        lastVy_ = (uint)(centerY_ - Shift8(y * scale));
     }
 
-    // Same as Project(-x, -y, -z), without the negations -- so the SAME
-    // zOffset_ sign as Project's own (not negated along with x/y/z).
-    void ProjectNeg(float x, float y, float z)
+    // Same as Project(-x, -y, -z), without the negations.
+    void ProjectNeg(long x, long y, long z)
     {
-        float scale = CubeCamDist / (CubeCamDist - z + zOffset_);
-        lastVx_ = (uint)(centerX_ - x * scale);
-        lastVy_ = (uint)(centerY_ + y * scale);
+        uint scale = Recip[(uint)((ulong)(camZ_ - z) / (ulong)Quarter - MinDistance)];
+        lastVx_ = (uint)(centerX_ - Shift8(x * scale));
+        lastVy_ = (uint)(centerY_ + Shift8(y * scale));
     }
 
     // Hidden-surface removal by back-face culling: a cube is convex, so a
     // face is visible exactly when it faces the camera. With the camera at
     // z = -CamDist, the face whose outward normal is the rotated axis n
-    // (unit length) is visible when n.z < -CubeSize/CamDist; ax_/bz_/cz_
-    // are those axes' z components times CubeSize, hence the FaceTolerance
-    // threshold. Only 6 float compares per frame.
+    // (unit length) is visible when n.z < -CubeSize/CamDist; az_/bz_/cz_
+    // are those axes' z components times CubeQ, hence the FaceTolerance
+    // threshold.
     //
     // Erases each previously visible old face and draws each now-visible
     // new one, one face at a time (see class comment -- same reasoning as
@@ -264,7 +283,6 @@ class RotatingCube
     void UpdateFaces(uint nx0, uint ny0, uint nx1, uint ny1, uint nx2, uint ny2, uint nx3, uint ny3,
                      uint nx4, uint ny4, uint nx5, uint ny5, uint nx6, uint ny6, uint nx7, uint ny7)
     {
-        // Compares go through bool locals, see Step.
         bool xp = az_ < -FaceTolerance;   // +X face (v1,v2,v6,v5)
         bool xn = az_ > FaceTolerance;    // -X face (v3,v0,v4,v7)
         bool yp = bz_ < -FaceTolerance;   // +Y face (v2,v3,v7,v6)
@@ -308,13 +326,12 @@ class RotatingCube
         bool zp = cz_ < -FaceTolerance;
         bool zn = cz_ > FaceTolerance;
 
-        // Erase the frame this buffer still holds.
-        if (pvisZn_) FillFace(ppvx0_, ppvy0_, ppvx1_, ppvy1_, ppvx2_, ppvy2_, ppvx3_, ppvy3_, false, ColorZ);
-        if (pvisZp_) FillFace(ppvx4_, ppvy4_, ppvx5_, ppvy5_, ppvx6_, ppvy6_, ppvx7_, ppvy7_, false, ColorZ);
-        if (pvisYn_) FillFace(ppvx0_, ppvy0_, ppvx1_, ppvy1_, ppvx5_, ppvy5_, ppvx4_, ppvy4_, false, ColorY);
-        if (pvisYp_) FillFace(ppvx2_, ppvy2_, ppvx3_, ppvy3_, ppvx7_, ppvy7_, ppvx6_, ppvy6_, false, ColorY);
-        if (pvisXp_) FillFace(ppvx1_, ppvy1_, ppvx2_, ppvy2_, ppvx6_, ppvy6_, ppvx5_, ppvy5_, false, ColorX);
-        if (pvisXn_) FillFace(ppvx3_, ppvy3_, ppvx0_, ppvy0_, ppvx4_, ppvy4_, ppvx7_, ppvy7_, false, ColorX);
+        // Erase the frame this buffer still holds: one filled rectangle over
+        // its 8 vertices' bounding box is cheaper than refilling its faces
+        // (no trapezoid setup), even though it covers more pixels. Nothing
+        // was drawn there yet in the first two frames.
+        if (pvisZn_ || pvisZp_ || pvisYn_ || pvisYp_ || pvisXp_ || pvisXn_)
+            EraseOldFrame();
 
         // Draw the new frame.
         if (zn) FillFace(nx0, ny0, nx1, ny1, nx2, ny2, nx3, ny3, true, ColorZ);
@@ -340,6 +357,21 @@ class RotatingCube
         pvisXp_ = visXp_; visXp_ = xp;
         pvisXn_ = visXn_; visXn_ = xn;
     }
+
+    // Clears the bounding box of the frame two swaps ago (ppv*_).
+    void EraseOldFrame()
+    {
+        uint minX = Min4(Min4(ppvx0_, ppvx1_, ppvx2_, ppvx3_), ppvx4_, ppvx5_, Min(ppvx6_, ppvx7_));
+        uint maxX = Max4(Max4(ppvx0_, ppvx1_, ppvx2_, ppvx3_), ppvx4_, ppvx5_, Max(ppvx6_, ppvx7_));
+        uint minY = Min4(Min4(ppvy0_, ppvy1_, ppvy2_, ppvy3_), ppvy4_, ppvy5_, Min(ppvy6_, ppvy7_));
+        uint maxY = Max4(Max4(ppvy0_, ppvy1_, ppvy2_, ppvy3_), ppvy4_, ppvy5_, Max(ppvy6_, ppvy7_));
+        C64.Screen.DrawRectangle(minX, minY, maxX, maxY, filled: true, on: false);
+    }
+
+    static uint Min(uint a, uint b) => a < b ? a : b;
+    static uint Max(uint a, uint b) => a > b ? a : b;
+    static uint Min4(uint a, uint b, uint c, uint d) => Min(Min(a, b), Min(c, d));
+    static uint Max4(uint a, uint b, uint c, uint d) => Max(Max(a, b), Max(c, d));
 
     // ---------------------------------------------------------------------
     // Solid face fill: a cube face projects to a convex quadrilateral,

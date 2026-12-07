@@ -1,3 +1,4 @@
+using System.Reflection.Metadata;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,6 +48,41 @@ class OpArithmetic2 : OpBase
         if (operation.StackContent.Last() == typeof(float))
             return "flt";
         return base.SizeSuffix(context, operation);
+    }
+}
+
+// Shl/Shr/Shr_un: unlike the other binary operations the two operands differ
+// (the shift count is an int whatever the value is), and the result has the
+// value's type. An 8-bit value shifts by any count (#shift_left8/
+// #shift_right8); a 16-bit one only by a constant, as ILMethodMulConstOptimizer
+// rewrites it (x << n to #mul_shift_const16, ulong >> n to
+// #div_shift_const16). What is left at emit is reported.
+class OpShift : OpArithmetic2
+{
+    public OpShift(string command) : base(command)
+    {
+    }
+
+    public override void SetStackContent(CompilerMethodContext context, ILOperation operation)
+    {
+        var count = operation.StackContent.Last();
+        var value = operation.StackContent.Last(1);
+        if (!IsNumericOperand(count) || !IsNumericOperand(value) || value == typeof(float))
+            throw new InvalidOperationException("Unsupported type in shift operation.");
+        operation.StackContent.RemoveLast(2);
+        operation.StackContent.Add(value);
+    }
+
+    public override string Emit(CompilerMethodContext context, ILOperation operation)
+    {
+        // (An optimized-away line is still rendered, as a comment.)
+        if (!operation.Optimized && operation.StackContent.Last().GetStorageBytes() != 1)
+            throw new UnsupportedFeatureException(DiagnosticCodes.UnsupportedInstruction,
+                operation.OpCode == ILOpCode.Shr
+                    ? "A right shift of a signed 16-bit value (long) is not supported."
+                    : "A shift of a 16-bit value (long/ulong) by a variable amount is not supported.",
+                "Shift by a constant (a ulong for >>), or multiply/divide by a power of two.");
+        return base.Emit(context, operation);
     }
 }
 

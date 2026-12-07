@@ -240,13 +240,24 @@ Float_FromInt .proc
 ; result in A (this compiler's int/uint are 1 byte -- the high byte from
 ; FAC1YA is discarded, same silent-wraparound behavior every other 1-byte
 ; arithmetic op here already has for out-of-range values).
+;
+; Truncated toward zero, as C# does: FAC1YA rounds down (-5.5 -> -6), so it
+; converts the magnitude and the sign (bit 7 of zp_flt_a+1, which the ROM
+; doesn't touch) is applied afterwards.
 Float_ToInt .proc
     #bank_in_basic_rom
     jsr Float_LoadFac1_A
+    lda #0
+    sta $66             ; FAC1 sign: positive
     jsr FAC1YA
     #bank_out_basic_rom
     tya
-    rts
+    bit zp_flt_a+1
+    bpl +
+    eor #$ff
+    clc
+    adc #1
++   rts
   .pend
 
 ; Input: 5-byte MFLPT value in zp_flt_a. Output: decimal text copied into

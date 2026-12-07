@@ -77,6 +77,9 @@ class ILMethodWiden8To16Optimizer : PeepholeOptimizerPass
                 && l.PreviousInstructions.Count > 0
                 && l.StackContent.Count > l.PreviousInstructions.First().StackContent.Count,
             l => (l.OpCode == ILOpCode.Conv_u8 || l.OpCode == ILOpCode.Conv_i8) && string.IsNullOrEmpty(l.Label))
+            // A 0 high byte is only right for a zero extension: a signed
+            // value's Conv_i8 copies its sign (OpConv_8_16's #conv_i8_16).
+            .WithGuard((ctx, w) => !OpConv_8_16.IsSignExtension(w[1], w[0]))
             .WithStackContent(w => w[1].StackContent)
             .AllowInlinedWindows(),
     };

@@ -141,9 +141,9 @@ internal static class CommandMap
             { ILOpCode.Nop, new OpBase(0, "; nop") },
             { ILOpCode.Add, new OpArithmetic2("#add") },
             { ILOpCode.Mul, new OpArithmetic2("#mul") },
-            { ILOpCode.Shl, new OpArithmetic2("#shift_left") },
-            { ILOpCode.Shr, new OpArithmetic2("#shift_right") },
-            { ILOpCode.Shr_un, new OpArithmetic2("#shift_right") },
+            { ILOpCode.Shl, new OpShift("#shift_left") },
+            { ILOpCode.Shr, new OpShift("#shift_right") },
+            { ILOpCode.Shr_un, new OpShift("#shift_right") },
             { ILOpCode.Sub, new OpArithmetic2("#sub") },
             // #div8/#div16 (signed) and #div_unsigned8/#div_unsigned16 are
             // asm/helper/division.asm's shift-subtract routines; #divflt

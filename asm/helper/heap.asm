@@ -359,6 +359,39 @@ ldlen16 .macro
 ; as one-off scratch for the index*5 byte-offset computation in
 ; stelemflt/ldelemflt/newArrflt below -- see zeropage.asm's entry for both.
 
+; The same with a length known only at run time: over 127 (2-byte elements)
+; or 51 (floats) the array would not fit its 255 bytes (Compiler/
+; Diagnostics.cs's ArrayLimits; a constant length is a compile error).
+newArr16_checked .macro
+  #stack_pull_int_a  ; size
+  cmp #128
+  bcc +
+  lda #FAULT_ILLEGAL_QUANTITY
+  jmp Runtime_Fault
++ asl
+  ldy #0              ; reference fields
+  jsr newObjL
+
+  #stack_push_tos
+.endm
+
+newArrflt_checked .macro
+  #stack_pull_int_a   ; size (element count)
+  cmp #52
+  bcc +
+  lda #FAULT_ILLEGAL_QUANTITY
+  jmp Runtime_Fault
++ sta zp_flt_b
+  asl
+  asl
+  clc
+  adc zp_flt_b         ; A = size*5 (total bytes)
+  ldy #0                ; reference fields
+  jsr newObjL
+
+  #stack_push_int_a
+.endm
+
 newArrflt .macro
   #stack_pull_int_a   ; size (element count)
   sta zp_flt_b

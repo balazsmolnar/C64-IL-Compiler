@@ -150,10 +150,17 @@ Ref_Op_ToInt
     lda #<zp_flt_a
     ldy #>zp_flt_a
     jsr MOVFM
+    lda #0
+    sta $66             ; truncated toward zero: the magnitude, then the sign
     jsr FAC1YA
     #bank_out_basic_rom
     tya
-    rts
+    bit zp_flt_a+1
+    bpl +
+    eor #$ff
+    clc
+    adc #1
++   rts
 
 .include ""{Asm("helper/float.asm")}""
 ");

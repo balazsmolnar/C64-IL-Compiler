@@ -24,6 +24,38 @@ public class RuntimeFaultTests
             sink_ = new uint[250];
     }
 
+    // An array is at most 255 bytes: a length computed at run time is checked
+    // when the elements are 2 or 5 bytes (a constant one is a compile error,
+    // Compiler/Diagnostics.cs's ArrayLimits).
+    static float[] floats_;
+    static long[] longs_;
+
+    [TestCase(51u, ExpectedResult = 51u)]
+    public uint Float_Array_Of_51_Is_Allowed(uint length)
+    {
+        floats_ = new float[length];
+        floats_[length - 1] = 2.5f;
+        return (uint)(floats_.Length);
+    }
+
+    [Test]
+    [ExpectFault(RuntimeFault.IllegalQuantity)]
+    public void Float_Array_Of_52_Faults() => floats_ = new float[Length(52)];
+
+    [TestCase(127u, ExpectedResult = 127u)]
+    public uint Long_Array_Of_127_Is_Allowed(uint length)
+    {
+        longs_ = new long[length];
+        longs_[length - 1] = -2;
+        return (uint)(longs_.Length);
+    }
+
+    [Test]
+    [ExpectFault(RuntimeFault.IllegalQuantity)]
+    public void Long_Array_Of_128_Faults() => longs_ = new long[Length(128)];
+
+    private static uint Length(uint n) => n;
+
     // The object table has 255 usable slots and nothing frees one without a
     // GC.Collect().
     [Test]

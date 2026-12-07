@@ -7,8 +7,26 @@ using Compiler.Ops;
 
 namespace Compiler.Ops;
 
+// Conv_i8/Conv_u8 of a 1-byte value. Conv_u8 (and Conv_i8 of an unsigned
+// value: uint, byte, char, bool) zero-extends, #conv_8_16; Conv_i8 of a
+// signed one (int, sbyte) sign-extends, #conv_i8_16 -- (long)(-1) is -1.
 class OpConv_8_16 : OpBase
 {
+    // An array's Length is an int but never negative (0-255 here), and C#
+    // widens it with Conv_i8 whenever it meets a uint (i < array.Length).
+    public static bool IsSignExtension(ILOperation conv, ILOperation producer)
+    {
+        if (conv.OpCode != System.Reflection.Metadata.ILOpCode.Conv_i8)
+            return false;
+        var source = producer.StackContent.Last();
+        if (source != typeof(int) && source != typeof(sbyte))
+            return false;
+        if (producer.OpCode is System.Reflection.Metadata.ILOpCode.Conv_i4 or System.Reflection.Metadata.ILOpCode.Conv_u4
+            && producer.PreviousInstructions.Count == 1)
+            producer = producer.PreviousInstructions[0];
+        return producer.OpCode != System.Reflection.Metadata.ILOpCode.Ldlen;
+    }
+
     public OpConv_8_16() : base(0, "#conv_8_16")
     {
 
@@ -24,8 +42,9 @@ class OpConv_8_16 : OpBase
 
     public override string Emit(CompilerMethodContext context, ILOperation operation)
     {
-        if (operation.PreviousInstructions.First().StackContent.Last().GetStorageBytes() == 1)
-            return base.Emit(context, operation);
+        var producer = operation.PreviousInstructions.First();
+        if (producer.StackContent.Last().GetStorageBytes() == 1)
+            return IsSignExtension(operation, producer) ? "#conv_i8_16" : base.Emit(context, operation);
         else
             return "; conv";
     }

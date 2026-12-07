@@ -113,6 +113,44 @@ class Program
         AssertReports(output, "C64001", "type test ('is' or 'as')", "virtual method");
     }
 
+    // A 16-bit value shifts only by a constant (and >> only unsigned): what
+    // ILMethodMulConstOptimizer cannot rewrite is reported, not crashed on.
+    [Test]
+    public void Variable_16_Bit_Shift_Is_Rejected()
+    {
+        var output = Errors("", "ulong a = 1000; int n = 3; return (uint)(a >> n);");
+        AssertReports(output, "C64001", "by a variable amount", "Shift by a constant");
+    }
+
+    [Test]
+    public void Signed_16_Bit_Right_Shift_Is_Rejected()
+    {
+        var output = Errors("", "long a = -1000; return (uint)(a >> 3);");
+        AssertReports(output, "C64001", "signed 16-bit value", "Shift by a constant");
+    }
+
+    // An array is at most 255 bytes (ArrayLimits).
+    [Test]
+    public void Float_Array_Of_52_Is_Rejected()
+    {
+        var output = Errors("", "var a = new float[52]; return (uint)a.Length;");
+        AssertReports(output, "C64001", "at most 51 elements", "Split it");
+    }
+
+    [Test]
+    public void Long_Array_Of_128_Is_Rejected()
+    {
+        var output = Errors("", "var a = new long[128]; return (uint)a.Length;");
+        AssertReports(output, "C64001", "at most 127 elements", "Split it");
+    }
+
+    [Test]
+    public void Long_Array_Literal_Of_128_Is_Rejected()
+    {
+        var output = Errors("", "var a = new long[] { " + string.Join(", ", System.Linq.Enumerable.Range(1, 128)) + " }; return (uint)a.Length;");
+        AssertReports(output, "C64001", "at most 127 elements", "Split it");
+    }
+
     [Test]
     public void Record_Class_Is_Rejected_Not_Crashed()
     {

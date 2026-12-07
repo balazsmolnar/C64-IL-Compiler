@@ -75,5 +75,17 @@ class ILMethodMulConstOptimizer : PeepholeOptimizerPass
             l => (l.OpCode == ILOpCode.Shr || l.OpCode == ILOpCode.Shr_un) && string.IsNullOrEmpty(l.Label) && IsNarrowResult(l))
             .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
             .AllowInlinedWindows(),
+
+        // ulong >> n by a constant 1..15: the same as / 2^n. Shr_un only:
+        // a signed long needs an arithmetic shift, which this isn't.
+        new PeepholeRule(
+            (ctx, w) => new OpArithmetic2("#div_shift_const"),
+            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,
+            l => l.OpCode == ILOpCode.Shr_un && string.IsNullOrEmpty(l.Label) && IsWideResult(l))
+            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
+            .AllowInlinedWindows(),
     };
+
+    private static bool IsWideResult(ILOperation l) =>
+        l.StackContent != null && l.StackContent.Count > 0 && l.StackContent[^1].GetStorageBytes() == 2 && l.StackContent[^1] != typeof(string);
 }

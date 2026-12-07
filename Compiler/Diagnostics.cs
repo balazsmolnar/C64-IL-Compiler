@@ -152,6 +152,27 @@ class SourceLocator
     }
 }
 
+// An array is one heap object of at most 255 bytes, and an element's byte
+// offset (index * element size) is one byte too: at most 255 one-byte
+// elements, 127 long/ulong/string ones, 51 floats. A constant length over
+// that is rejected here (OpNewArr, ILStaticArrayInitializerPass); a length
+// computed at run time is checked there instead (heap.asm's
+// newArr16_checked/newArrflt_checked, FAULT_ILLEGAL_QUANTITY).
+static class ArrayLimits
+{
+    public static int MaxLength(System.Type elementType) =>
+        255 / (elementType.IsValueType || elementType == typeof(string) ? elementType.GetStorageBytes() : 1);
+
+    public static void Check(System.Type elementType, long length)
+    {
+        int max = MaxLength(elementType);
+        if (length > max)
+            throw new UnsupportedFeatureException(DiagnosticCodes.UnsupportedInstruction,
+                $"An array of {elementType.Name} can hold at most {max} elements; this one has {length}.",
+                "An array is at most 255 bytes here (a float takes 5, a long/ulong/string 2). Split it into smaller arrays.");
+    }
+}
+
 // The plain-language description of every IL instruction this compiler can't
 // translate, in terms of the C# the user wrote. Anything not listed here (and
 // not in CommandMap) still gets a generic message, never a raw exception.

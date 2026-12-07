@@ -26,7 +26,8 @@ class ILMethodSetVariableOptimizer : PeepholeOptimizerPass
         // nothing else in between. Unfused this is a push then a pop
         // through the real hardware stack (locals_push_value8 +
         // locals_pull_value8); #copy_var does the same localsStack-slot
-        // move directly. 8-bit only, and excludes any reference-counted
+        // move directly. 1-byte values only (a float is 5 bytes and not
+        // 16-bit either, so !Is16Bit alone let one through), and excludes any reference-counted
         // destination -- locals_pull_value8 does GC root-count
         // inc/dec when storing into one (asm/helper/localsStack.asm),
         // which a bare copy would silently skip and corrupt.
@@ -50,6 +51,7 @@ class ILMethodSetVariableOptimizer : PeepholeOptimizerPass
             .WithGuard((ctx, w) =>
                 !w[0].Operation.Is16Bit(ctx, w[0]) &&
                 !w[1].Operation.Is16Bit(ctx, w[1]) &&
+                ctx.Method.GetMethodBody().LocalVariables[((OpStloc)w[1].Operation).VarIndex].LocalType.GetStorageBytes() == 1 &&
                 !ctx.Method.GetMethodBody().LocalVariables[((OpStloc)w[1].Operation).VarIndex].LocalType.IsReferenceCounted() &&
                 ctx.PromotedLocalSlot(((OpStloc)w[1].Operation).VarIndex) == null &&
                 (!(w[0].Operation is OpLdloc srcLdloc) || ctx.PromotedLocalSlot(srcLdloc.VarIndex) == null) &&

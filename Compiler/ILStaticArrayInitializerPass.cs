@@ -64,6 +64,7 @@ class ILStaticArrayInitializerPass : ICompilerMethodPass
 
             var elementType = context.CompilerContext.Assembly.ManifestModule.ResolveType((int)lines[i].OriginalParameter);
             var length = (int)lines[i - 1].RawParameter;
+            ArrayLimits.Check(elementType, length);
             var blobField = context.Method.ReflectedType.Module.ResolveField((int)lines[i + 2].OriginalParameter);
 
             var array = Array.CreateInstance(elementType, length);

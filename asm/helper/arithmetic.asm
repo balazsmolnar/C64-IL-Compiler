@@ -395,15 +395,27 @@ div_shift_const8 .macro shift
 div_shift_const16 .macro shift
     #stack_pull_int zp_param1_low
     #stack_pull_int zp_param1_high
-    .if \shift > 0
+    .if \shift >= 8
+    ; x / 2^(8+n): the high byte, shifted n more, and a zero high byte.
+    lda zp_param1_high
+    .rept \shift - 8
+        lsr
+    .next
+    sta zp_param1_low
+    lda #0
+    #stack_push_int_a
+    #stack_push_var zp_param1_low
+    .elsif \shift > 0
     .rept \shift
         lsr zp_param1_high
         ror zp_param1_low
     .next
     .endif
+    .if \shift < 8
     lda zp_param1_high
     #stack_push_int_a
     #stack_push_var zp_param1_low
+    .endif
 .endm
 
 negate16 .macro
@@ -934,6 +946,21 @@ conv_8_16 .macro
     #stack_pull_int_x
     lda #0
     stack_push_int_a
+    txa
+    #stack_push_tos
+
+.endm
+
+; Conv_i8 of a signed 1-byte value (int, sbyte): the high byte copies its
+; sign bit (Compiler/Operands/OperandConv.cs's OpConv_8_16).
+conv_i8_16 .macro
+
+    #stack_pull_int_x
+    lda #0
+    cpx #$80
+    bcc +
+    lda #$ff
++   #stack_push_int_a
     txa
     #stack_push_tos
 

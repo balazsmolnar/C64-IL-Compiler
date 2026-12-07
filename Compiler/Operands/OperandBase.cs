@@ -547,15 +547,27 @@ class OpNewArr : OpBase
     {
         var arrayType = operation.StackContent.Last().GetElementType();
 
+        // A constant length is checked here, once; any other length at run
+        // time, by the _checked macros -- only where the size can overflow
+        // (2- and 5-byte elements). See ArrayLimits.
+        // (One way in only: at a join the length may come from either side.)
+        var lengthPush = !operation.Optimized && operation.Label == null && operation.PreviousInstructions.Count == 1
+            ? operation.PreviousInstructions[0] : null;
+        bool constantLength = lengthPush != null && !lengthPush.Optimized &&
+            lengthPush.Operation is OpLdConst && lengthPush.RawParameter is int;
+        if (constantLength)
+            ArrayLimits.Check(arrayType, (int)lengthPush.RawParameter);
+        string check = constantLength ? "" : "_checked";
+
         string command;
         if (arrayType == typeof(string))
-            command = "#newArr16";
+            command = "#newArr16" + check;
         else if (!arrayType.IsValueType)
             command = "#newArrRef";
         else if (arrayType == typeof(float))
-            command = "#newArrflt";
+            command = "#newArrflt" + check;
         else if (arrayType.GetStorageBytes() == 2)
-            command = "#newArr16";
+            command = "#newArr16" + check;
         else
             command = "#newArr";
         return $"{command}";

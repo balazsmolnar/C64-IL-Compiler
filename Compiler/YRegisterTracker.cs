@@ -37,7 +37,7 @@ class YRegisterTracker
         "compareGreater_const8", "compareGreater_unsigned16", "compareGreater_unsigned8", "compareGreater_unsigned_const8",
         "compareLess16", "compareLess8", "compareLess_const8", "compareLess_unsigned16", "compareLess_unsigned8",
         "compareLess_unsigned_const8",
-        "conv_16_8", "conv_8_16", "copy_int16_const", "copy_int8_const",
+        "conv_16_8", "conv_8_16", "conv_i8_16", "copy_int16_const", "copy_int8_const",
         "dec_var", "dec_var_zp", "inc_var", "inc_var_zp", "init_var_zp", "deref",
         "ldlen", "ldlen16",
         "mul_shift_const16", "mul_shift_const8", "div_shift_const16", "div_shift_const8",

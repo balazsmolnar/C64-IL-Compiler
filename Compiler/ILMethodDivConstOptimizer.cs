@@ -5,7 +5,7 @@ using Compiler.Ops;
 
 namespace Compiler;
 
-// Replaces "push constant 1/2/4; div.un" with a fixed-count logical
+// Replaces "push constant 1/2/4/.../32768; div.un" with a fixed-count logical
 // right shift (asm/helper/arithmetic.asm's div_shift_const8/16) --
 // mirrors ILMethodMulConstOptimizer's own multiply-by-power-of-two
 // fusion exactly, just in the other direction, with one deliberate
@@ -42,6 +42,16 @@ class ILMethodDivConstOptimizer : PeepholeOptimizerPass
         [32] = 5,
         [64] = 6,
         [128] = 7,
+        // From 256 on only a 16-bit value can be divided (an 8-bit constant
+        // stops at 255): the high byte moves down, then shifts on its own.
+        [256] = 8,
+        [512] = 9,
+        [1024] = 10,
+        [2048] = 11,
+        [4096] = 12,
+        [8192] = 13,
+        [16384] = 14,
+        [32768] = 15,
     };
 
     private static bool IsConst(ILOperation l, System.Func<int, bool> ok) =>

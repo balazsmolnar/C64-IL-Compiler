@@ -137,7 +137,7 @@ zp_gfx_rect_y0       = zp_gfx_cy        ; $18
 zp_gfx_trap_left_step_low   = zp_gfx_circle_x      ; $1A
 zp_gfx_trap_left_step_high  = zp_gfx_circle_y      ; $1B
 zp_gfx_trap_left_rem        = zp_gfx_dy            ; $10
-zp_gfx_trap_left_sign       = zp_gfx_radius        ; $19  (0 = x increasing, 1 = decreasing)
+zp_gfx_trap_left_sign       = zp_gfx_radius        ; $19  ($00 = x increasing, $FF = decreasing)
 zp_gfx_trap_left_error      = zp_gfx_cy            ; $18
 zp_gfx_trap_right_step_low  = zp_gfx_dx_low        ; $0E
 zp_gfx_trap_right_step_high = zp_gfx_dx_high       ; $0F

@@ -129,8 +129,8 @@ static class Icosahedron
         SY = null;
     }
 
-    static long Shift6(long value) => (long)((ulong)(value + 32768) >> 6) - 512;
-    static long Shift8(long value) => (long)((ulong)(value + 32768) >> 8) - 128;
+    static long Shift6(long value) => value >> 6;
+    static long Shift8(long value) => value >> 8;
     static uint QuarterTurn(uint step) => (step + Steps / 4) & (Steps - 1);
 
     public static void Step()

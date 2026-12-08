@@ -82,13 +82,12 @@ static class Starfield
         Y1 = null;
     }
 
-    // 16-bit xorshift (7, 9, 8), its shifts as multiplications and
-    // divisions by powers of two (which the compiler turns into shifts).
+    // 16-bit xorshift (7, 9, 8).
     static ulong Random()
     {
-        random_ ^= random_ * 128;
-        random_ ^= random_ / 512;
-        random_ ^= random_ * 256;
+        random_ ^= random_ << 7;
+        random_ ^= random_ >> 9;
+        random_ ^= random_ << 8;
         return random_;
     }
 
@@ -106,7 +105,7 @@ static class Starfield
         StarZ[i] = MaxZ;
     }
 
-    static long Shift6(long value) => (long)((ulong)(value + 32768) >> 6) - 512;
+    static long Shift6(long value) => value >> 6;
 
     // Star i on the screen into screenX_/screenY_; false when it is off it.
     static bool Project(uint i)

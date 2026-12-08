@@ -15,10 +15,8 @@ namespace Demo;
 // turn, about 0.16 and 0.08 radians a frame), so the combined tumble doesn't
 // repeat on a simple, visually-obvious cycle the way two equal rates would.
 //
-// long is 16-bit and signed here, and >> on it shifts logically, so a
-// signed value is scaled down by adding a bias, shifting it as a ulong and
-// taking the bias off again (Shift6/Shift8). Every product stays within
-// +-32767.
+// long is 16-bit and signed here: products are scaled down with an
+// arithmetic shift (Shift6/Shift8). Every product stays within +-32767.
 //
 // Initialised through Init(), not a constructor body: this compiler never
 // runs a constructor body for an ordinary class (OpNewObj hardcodes no ctor
@@ -169,8 +167,8 @@ class RotatingCube
     }
 
     // value / 64 and value / 256, rounded down, for -32768..32767.
-    static long Shift6(long value) => (long)((ulong)(value + 32768) >> 6) - 512;
-    static long Shift8(long value) => (long)((ulong)(value + 32768) >> 8) - 128;
+    static long Shift6(long value) => value >> 6;
+    static long Shift8(long value) => value >> 8;
 
     static uint Next(uint step, uint steps) => step + 1 == steps ? 0 : step + 1;
     static uint QuarterTurn(uint step, uint steps) => step + steps / 4 < steps ? step + steps / 4 : step + steps / 4 - steps;

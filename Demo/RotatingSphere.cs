@@ -91,7 +91,7 @@ static class RotatingSphere
         C64.Screen.SetDrawBuffer(1);
     }
 
-    static long Shift6(long value) => (long)((ulong)(value + 32768) >> 6) - 512;
+    static long Shift6(long value) => value >> 6;
     static long Shift7(long value) => (long)((ulong)(value + 32768) >> 7) - 256;
 
     // When its turn ends.

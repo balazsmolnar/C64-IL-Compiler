@@ -218,6 +218,16 @@ namespace C64Lib
             // Graphics_Trapezoid_Core for the DDA this runs.
             public static void DrawTrapezoid(ulong x0Left, ulong x0Right, ulong y0, ulong x1Left, ulong x1Right, ulong y1, bool on = true, BitmapColorSource colorSource = BitmapColorSource.ColorRam) { }
 
+            // Fills the convex quadrilateral with corners (x0,y0) .. (x3,y3),
+            // given in order around it (either direction), edges included:
+            // e.g. a projected face of a 3D shape. Cheaper than cutting it
+            // into trapezoids: one division per edge, set up when the fill
+            // reaches it, and each row filled once. A shape that is not
+            // convex is still drawn without leaving its corners' bounding
+            // box, just not as that shape. on = false erases, as for the
+            // other shapes. See asm/C64Graphics.asm's Graphics_FillQuad_Core.
+            public static void FillQuad(ulong x0, ulong y0, ulong x1, ulong y1, ulong x2, ulong y2, ulong x3, ulong y3, bool on = true, BitmapColorSource colorSource = BitmapColorSource.ColorRam) { }
+
             // Decompresses and blits a stencil bitmap imported via
             // [assembly: RawBitmap(...)] -- a single-color (1 bit/pixel)
             // stencil: "on" pixels are painted in colorSource (same

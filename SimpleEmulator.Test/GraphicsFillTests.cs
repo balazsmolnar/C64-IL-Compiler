@@ -51,9 +51,12 @@ Flag_Screen_DrawRectangle = 1
 Flag_Screen_DrawLine = 1
 Flag_Screen_DrawCircle = 1
 Flag_Screen_DrawTrapezoid = 1
+Flag_Screen_FillQuad = 1
 Flag_Screen_ClearBitmap = 1
 Graphics_Bitmap = ${BitmapAddress:x4}
-* = $1000
+; the code above both bitmap pages the tests use ($2000, and $4000 for
+; ClearBitmap, with its guard bytes to $6100): it outgrew $1000-$1FFF
+* = $7000
 .include ""{Asm("helper/division.asm")}""
 Harness_HLine
     jsr Graphics_HLine_Core
@@ -74,6 +77,9 @@ Harness_Clear
 Harness_ClearPage .byte 0
 Harness_Trapezoid
     jsr Graphics_Trapezoid_Core
+    brk
+Harness_FillQuad
+    jsr Graphics_FillQuad_Core
     brk
 Harness_Circle
     jsr Graphics_DrawCircle_Core
@@ -988,6 +994,271 @@ Harness_Line
         catch (AssertionException e)
         {
             throw new AssertionException($"{what}: {e.Message}");
+        }
+    }
+
+    // ---- FillQuad ----
+
+    void SetupQuad(int[] xs, int[] ys, bool on, int colorSource)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            emulator.SetMemory(Label("graphics_quad_x") + 2 * i, (byte)(xs[i] & 0xff), (byte)(xs[i] >> 8));
+            emulator.SetMemory(Label("graphics_quad_y") + 2 * i, (byte)ys[i], 0);
+        }
+        emulator.SetMemory(Label("zp_gfx_on"), (byte)(on ? 1 : 0));
+        emulator.SetMemory(Label("zp_gfx_color"), (byte)colorSource);
+    }
+
+    void RunQuad(int[] xs, int[] ys, bool on, int colorSource)
+    {
+        SetupQuad(xs, ys, on, colorSource);
+        emulator.SetProgramCounter(Label("Harness_FillQuad"));
+        var result = emulator.RunUntil(new HashSet<int>(), 20_000_000, out _, out _);
+        Assert.That(result, Is.EqualTo(RunResult.Halted), $"quad {Describe(xs, ys)} didn't finish");
+    }
+
+    static string Describe(int[] xs, int[] ys) => string.Join(" ", Enumerable.Range(0, 4).Select(i => $"({xs[i]},{ys[i]})"));
+
+    // Reference model: Graphics_FillQuad_Core's own integer walk, exactly
+    // (two chains of edges down from the top corner, a DDA per edge, the two
+    // x put in order each row, a flat edge filled on its row as the chain
+    // crosses it). Row -> its spans; rows not filled absent.
+    static Dictionary<int, List<(int lo, int hi)>> QuadModel(int[] xs, int[] ys)
+    {
+        var rows = new Dictionary<int, List<(int, int)>>();
+        void Add(int row, int x0, int x1)
+        {
+            if (!rows.TryGetValue(row, out var list))
+                rows[row] = list = new List<(int, int)>();
+            list.Add((Math.Min(x0, x1), Math.Max(x0, x1)));
+        }
+        int top = 0, bottom = ys[0];
+        for (int i = 1; i < 4; i++)
+        {
+            if (ys[i] < ys[top]) top = i;
+            bottom = Math.Max(bottom, ys[i]);
+        }
+        int y = ys[top];
+        if (y == bottom)
+        {
+            Add(y, xs.Min(), xs.Max());
+            return rows;
+        }
+        var a = new QuadChain { At = top, Dir = 1 };
+        var b = new QuadChain { At = top, Dir = 3 };
+        a.Next(xs, ys, y, Add);
+        b.Next(xs, ys, y, Add);
+        while (true)
+        {
+            Add(y, a.X, b.X);
+            if (y == bottom)
+                return rows;
+            y++;
+            foreach (var c in new[] { a, b })
+            {
+                c.Step();
+                if (y == c.End && y != bottom)
+                    c.Next(xs, ys, y, Add);
+            }
+        }
+    }
+
+    sealed class QuadChain
+    {
+        public int At, Dir, X, End, Step_, StepX, Rem, Error, Bias;
+
+        public void Next(int[] xs, int[] ys, int y, Action<int, int, int> fill)
+        {
+            for (int guard = 4; ; )
+            {
+                X = xs[At];
+                int next = (At + Dir) % 4;
+                int dy = ys[next] - y;
+                if (dy == 0)
+                {
+                    fill(y, X, xs[next]);
+                    At = next;
+                    if (--guard > 0)
+                        continue;
+                }
+                if (dy <= 0)
+                {
+                    End = 255; Rem = 0; Step_ = 0; StepX = 0;
+                    return;
+                }
+                At = next;
+                Bias = 255 - dy;
+                Error = (Bias + 1) & 255;
+                End = ys[next];
+                int dx = xs[next] - X, sign = dx < 0 ? -1 : 1;
+                Step_ = sign * (Math.Abs(dx) / dy);
+                Rem = Math.Abs(dx) % dy;
+                StepX = Step_ + sign;
+                return;
+            }
+        }
+
+        public void Step()
+        {
+            int sum = Error + Rem;
+            if (sum >= 256)
+            {
+                Error = (sum - 256 + Bias + 1) & 255;
+                X += StepX;
+            }
+            else
+            {
+                Error = sum;
+                X += Step_;
+            }
+        }
+    }
+
+    void AssertSpans(Dictionary<int, List<(int lo, int hi)>> rows, bool on, int colorSource, bool multicolor, byte initial, string what)
+    {
+        for (int y = 0; y < 200; y++)
+        {
+            var spans = rows.TryGetValue(y, out var list) ? list : new List<(int lo, int hi)>();
+            var span = spans.Count > 0 ? (spans.Min(t => t.lo), spans.Max(t => t.hi)) : (0, -1);
+            for (int x = 0; x < 320; x++)
+            {
+                if (multicolor)
+                {
+                    bool touched = spans.Any(t => PairAffected(x, t.lo, t.hi));
+                    int initialPair = (initial >> (6 - ((x & 6) >> 1) * 2)) & 3;
+                    int expected = touched ? (on ? colorSource : 0) : initialPair;
+                    if (PixelPair(x, y) != expected)
+                        Assert.Fail($"{what}: row y={y}: pair at x={x} is {PixelPair(x, y)}, expected {expected} (span [{span.Item1},{span.Item2}])");
+                }
+                else
+                {
+                    bool inside = spans.Any(t => x >= t.lo && x <= t.hi);
+                    bool initialBit = (initial & (0x80 >> (x & 7))) != 0;
+                    bool expected = inside ? on : initialBit;
+                    if (Pixel(x, y) != expected)
+                        Assert.Fail($"{what}: row y={y}: pixel at x={x} is {Pixel(x, y)}, expected {expected} (span [{span.Item1},{span.Item2}])");
+                }
+            }
+        }
+    }
+
+    // A convex quad: four corners on an ellipse at increasing angles, either
+    // direction, starting at any of them, clamped to the screen (clamping a
+    // convex shape's corners to a rectangle keeps it convex).
+    static (int[] xs, int[] ys) RandomConvexQuad(Random random, int maxX)
+    {
+        double cx = random.Next(maxX), cy = random.Next(200);
+        double rx = 2 + random.Next(maxX / 2), ry = 2 + random.Next(100);
+        var angles = Enumerable.Range(0, 4).Select(_ => random.NextDouble() * 2 * Math.PI).OrderBy(t => t).ToArray();
+        if (random.Next(2) == 0)
+            Array.Reverse(angles);
+        int start = random.Next(4);
+        var xs = new int[4];
+        var ys = new int[4];
+        for (int i = 0; i < 4; i++)
+        {
+            double t = angles[(start + i) % 4];
+            xs[i] = Math.Clamp((int)Math.Round(cx + rx * Math.Cos(t)), 0, maxX - 1);
+            ys[i] = Math.Clamp((int)Math.Round(cy + ry * Math.Sin(t)), 0, 199);
+        }
+        return (xs, ys);
+    }
+
+    [TestCase(320)]     // mostly the 16-bit loop
+    [TestCase(256)]     // the narrow loop
+    public void FillQuad_Random_Convex_Match_Model_Both_Modes(int maxX)
+    {
+        var random = new Random(92 + maxX);
+        for (int i = 0; i < 120; i++)
+        {
+            bool multicolor = i % 2 == 1;
+            var (xs, ys) = RandomConvexQuad(random, maxX);
+            bool on = random.Next(4) != 0;
+            int color = random.Next(4);
+            byte initial = (byte)(multicolor ? 0x1B : 0x55);
+            FillBitmap(initial);
+            SetMultiColor(multicolor);
+            RunQuad(xs, ys, on, color);
+            AssertSpans(QuadModel(xs, ys), on, color, multicolor, initial, Describe(xs, ys));
+        }
+    }
+
+    [TestCase(new[] { 20, 80, 80, 20 }, new[] { 10, 10, 60, 60 }, TestName = "FillQuad_Rectangle")]
+    [TestCase(new[] { 50, 90, 50, 10 }, new[] { 10, 50, 90, 50 }, TestName = "FillQuad_Diamond")]
+    [TestCase(new[] { 10, 300, 290, 30 }, new[] { 20, 25, 180, 170 }, TestName = "FillQuad_Wide_Across_256")]
+    [TestCase(new[] { 0, 255, 255, 0 }, new[] { 0, 0, 199, 199 }, TestName = "FillQuad_Narrow_Full_Height")]
+    [TestCase(new[] { 40, 60, 80, 100 }, new[] { 50, 50, 50, 50 }, TestName = "FillQuad_No_Height")]
+    [TestCase(new[] { 40, 40, 40, 40 }, new[] { 10, 30, 60, 90 }, TestName = "FillQuad_Vertical_Line")]
+    [TestCase(new[] { 30, 30, 30, 30 }, new[] { 70, 70, 70, 70 }, TestName = "FillQuad_Single_Point")]
+    [TestCase(new[] { 10, 200, 201, 11 }, new[] { 100, 60, 61, 101 }, TestName = "FillQuad_Edge_On")]
+    [TestCase(new[] { 100, 140, 120, 100 }, new[] { 10, 10, 60, 10 }, TestName = "FillQuad_Three_On_The_Top_Row")]
+    [TestCase(new[] { 10, 100, 20, 90 }, new[] { 10, 10, 90, 90 }, TestName = "FillQuad_Not_Convex_Stays_In_Its_Box")]
+    public void FillQuad_Special_Shapes_Match_Model(int[] xs, int[] ys)
+    {
+        foreach (var multicolor in new[] { false, true })
+        {
+            FillBitmap(0);
+            SetMultiColor(multicolor);
+            RunQuad(xs, ys, true, 3);
+            AssertSpans(QuadModel(xs, ys), true, 3, multicolor, 0, Describe(xs, ys));
+        }
+    }
+
+    // The model against the real shape: on a convex quad every filled row's
+    // ends are within a pixel of where the row crosses the edges, and every
+    // row from top to bottom is filled.
+    [Test]
+    public void FillQuad_Model_Follows_The_Real_Edges()
+    {
+        var random = new Random(93);
+        for (int i = 0; i < 2000; i++)
+        {
+            var (xs, ys) = RandomConvexQuad(random, 320);
+            var rows = QuadModel(xs, ys);
+            for (int y = ys.Min(); y <= ys.Max(); y++)
+            {
+                Assert.That(rows.ContainsKey(y), $"{Describe(xs, ys)}: row {y} not filled");
+                double lo = double.MaxValue, hi = double.MinValue;
+                for (int e = 0; e < 4; e++)
+                {
+                    int x0 = xs[e], y0 = ys[e], x1 = xs[(e + 1) % 4], y1 = ys[(e + 1) % 4];
+                    if (y < Math.Min(y0, y1) || y > Math.Max(y0, y1))
+                        continue;
+                    if (y0 == y1)
+                    {
+                        lo = Math.Min(lo, Math.Min(x0, x1)); hi = Math.Max(hi, Math.Max(x0, x1));
+                        continue;
+                    }
+                    double x = x0 + (double)(x1 - x0) * (y - y0) / (y1 - y0);
+                    lo = Math.Min(lo, x); hi = Math.Max(hi, x);
+                }
+                int l = rows[y].Min(t => t.lo), r = rows[y].Max(t => t.hi);
+                for (int x = l; x <= r; x++)
+                    Assert.That(rows[y].Any(t => x >= t.lo && x <= t.hi), $"{Describe(xs, ys)}: row {y} has a gap at {x}");
+                Assert.That(l, Is.InRange(lo - 1, lo + 1), $"{Describe(xs, ys)}: row {y} left {l}, the shape's {lo:F1}");
+                Assert.That(r, Is.InRange(hi - 1, hi + 1), $"{Describe(xs, ys)}: row {y} right {r}, the shape's {hi:F1}");
+            }
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Report_Cycles_For_FillQuad(bool multicolor)
+    {
+        var shapes = new[]
+        {
+            ("cube face ~30x30, tilted", new[] { 110, 140, 130, 95 }, new[] { 70, 78, 100, 92 }),
+            ("cube face ~30x30, square", new[] { 100, 130, 130, 100 }, new[] { 70, 70, 100, 100 }),
+            ("wide 200x80", new[] { 40, 250, 230, 60 }, new[] { 40, 50, 120, 110 }),
+        };
+        foreach (var (name, xs, ys) in shapes)
+        {
+            FillBitmap(0);
+            SetMultiColor(multicolor);
+            SetupQuad(xs, ys, true, 3);
+            long cycles = TraceCycles("Harness_FillQuad");
+            TestContext.WriteLine($"{(multicolor ? "multicolor" : "hi-res")} quad {name}: {cycles} cycles");
         }
     }
 

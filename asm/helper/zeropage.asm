@@ -146,6 +146,22 @@ zp_gfx_trap_right_rem       = zp_gfx_cx_high       ; $17
 zp_gfx_trap_right_error     = zp_gfx_circle_d_low  ; $1C
 zp_gfx_trap_height          = zp_gfx_circle_d_high ; $1D  (y1-y0, cached before either division or the row loop)
 
+; FillQuad's (Graphics_FillQuad_Core) per-row edge state, in the same free
+; bytes (it never runs together with a trapezoid, a line or a circle): two
+; chains of edges walked down from the top vertex, A forwards through the
+; vertices and B backwards. Each: its x, its DDA error (biased, see the
+; routine) and remainder, and the row its current edge ends on.
+zp_gfx_quad_a_x_low  = zp_gfx_circle_x       ; $1A
+zp_gfx_quad_a_x_high = zp_gfx_circle_y       ; $1B
+zp_gfx_quad_b_x_low  = zp_gfx_dx_low         ; $0E
+zp_gfx_quad_b_x_high = zp_gfx_dx_high        ; $0F
+zp_gfx_quad_a_error  = zp_gfx_cy             ; $18
+zp_gfx_quad_b_error  = zp_gfx_circle_d_low   ; $1C
+zp_gfx_quad_a_rem    = zp_gfx_dy             ; $10
+zp_gfx_quad_b_rem    = zp_gfx_radius         ; $19
+zp_gfx_quad_a_end    = zp_gfx_cx_low         ; $16
+zp_gfx_quad_b_end    = zp_gfx_cx_high        ; $17
+
 ; Bitmap blit scratch (Bitmap_Blit_Core/Bitmap_WriteMaskByte in
 ; asm/C64Graphics.asm): DrawLine's/DrawCircle's registers reused under new
 ; names, same reasoning as the span/trapezoid scratch above -- Graphics_

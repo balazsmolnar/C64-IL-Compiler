@@ -19,6 +19,7 @@ Flag_Screen_SetScreenMode = 0
 Flag_Screen_DrawLine = 0
 Flag_Screen_DrawRectangle = 0
 Flag_Screen_DrawTrapezoid = 0
+Flag_Screen_FillQuad = 0
 Flag_Screen_DrawCircle = 0
 Flag_Screen_SetDrawBuffer = 0
 Flag_Screen_SwapBuffers = 0
@@ -165,7 +166,7 @@ Screen_WaitForVBlank:
 ; line) to pick which pixel format to plot. Declared here, gated broadly
 ; (writer OR every reader), so it exists whenever any of them are compiled,
 ; matching graphics_saved_d018's own pattern below.
-.if Flag_Screen_SetScreenMode | Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_MirrorCells | Flag_Screen_MirrorCellColors
+.if Flag_Screen_SetScreenMode | Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_MirrorCells | Flag_Screen_MirrorCellColors
 graphics_multicolor_active .byte 0
 .endif
 
@@ -178,7 +179,7 @@ graphics_multicolor_active .byte 0
 ; never needs, so a program using ONLY DrawBitmap doesn't pay for
 ; SetPixel's own code.
 ; ===========================================================================
-.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap
+.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap
 
 ; Bitmap memory is organized in 8x8 cells (8 consecutive scanline bytes per
 ; cell, cells in the same row-major 40x25 order as the text screen/
@@ -680,7 +681,7 @@ Screen_SetBitmapColors:
 ; Shared line-plotting helpers -- used by DrawRectangle/DrawTrapezoid
 ; directly, and by DrawLine/DrawCircle for their own straight spans.
 ; ===========================================================================
-.if Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_DrawCircle
+.if Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_DrawCircle
 
 ; Which bits of a byte a span touches in its first / last byte. The first
 ; byte is covered from a column to its right edge (span_left_mask, indexed
@@ -772,11 +773,11 @@ Graphics_SpanEdges:
     sec
     sbc zp_gfx_sy
     sta zp_gfx_span_count
-.if Flag_Screen_DrawTrapezoid
+.if Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad
     jmp Graphics_SpanEdges_Masks
 
 ; The same, for x0 and x1 both under 256 (their high bytes are not read):
-; the trapezoid's narrow row loop.
+; the narrow row loops of the trapezoid and the quad.
 Graphics_SpanEdges8:
     lda zp_gfx_x_low
     lsr
@@ -2036,6 +2037,409 @@ Screen_DrawTrapezoid:
     #stack_pull_int16 zp_gfx_x_low         ; x0Left
     #gfx_ram_on
     jsr Graphics_Trapezoid_Core
+    #gfx_ram_off
+    #stack_return_to_saved_address zp_tmp1_low
+.endif
+
+; ===========================================================================
+; Screen.FillQuad
+; ===========================================================================
+.if Flag_Screen_FillQuad
+
+; Fills a convex quadrilateral given by its four corners in order around it
+; (either direction): every row from the top corner to the bottom one, from
+; one side's edge to the other's. Two chains of edges are walked down from
+; the top corner (the first one with the smallest y), A forwards through
+; the corners and B backwards; each edge is set up once, when its chain
+; reaches its upper corner (one division, Divide16Core: an integer step per
+; row plus a remainder folded in by a DDA error, kept biased by 256 - its
+; height so that "error + rem >= height" is the carry out of one add, as in
+; Graphics_Trapezoid_Core), and both chains meet at the bottom. Each row the
+; two x are put in order, so a rounding slip on a near-edge-on shape can
+; never make a backwards span. Rows are filled with Graphics_SpanEdges/
+; SpanRow, the row address stepped down a scanline, and a shape whose four
+; x are all under 256 runs a narrow copy of the row loop (8-bit x).
+;
+; Flat edges are crossed at once (at the top, the row then spans the flat
+; top edge); one going back up (not a convex shape) stops its chain, which
+; then keeps its x: x always stays between corners. A shape of no height
+; fills its one row from its smallest x to its largest.
+;
+; In: graphics_quad_x/y (corner i at 2i: x 16-bit, y its low byte),
+; zp_gfx_on, zp_gfx_color. Destroys A, X, Y and every zp_gfx_* register
+; except zp_gfx_on/zp_gfx_color.
+graphics_quad_x      .fill 8
+graphics_quad_y      .fill 8
+graphics_quad_row    .word 0
+graphics_quad_wide   .byte 0       ; an x of 256 or more: the 16-bit loop
+graphics_quad_sign   .byte 0
+graphics_quad_guard  .byte 0
+graphics_quad_a_at   .byte 0       ; the corner (2i) each chain's edge starts at
+graphics_quad_b_at   .byte 0
+graphics_quad_a_step  .word 0
+graphics_quad_a_stepx .word 0      ; the step with the extra pixel
+graphics_quad_a_bias  .byte 0      ; 255 - the edge's height
+graphics_quad_b_step  .word 0
+graphics_quad_b_stepx .word 0
+graphics_quad_b_bias  .byte 0
+
+; Sets up a chain's next edge, from the corner at its _at to the next one
+; (dir 2 forwards, 6 backwards): crosses flat edges (filling each on the
+; row: on a thin shape one can stick out past the row's span between the
+; chains), stops the chain on one going up. In: zp_gfx_y = the row the
+; chain is on (its corner's y).
+graphics_quad_next .macro at, xlow, xhigh, error, rem, end, step, stepx, bias, dir
+    lda #4
+    sta graphics_quad_guard
+Corner:
+    ldx \at                            ; x = the corner's (exact, whatever
+    lda graphics_quad_x,x              ; the DDA left)
+    sta \xlow
+    lda graphics_quad_x+1,x
+    sta \xhigh
+    txa
+    clc
+    adc #\dir
+    and #6
+    tax                                ; X = the next corner
+    lda graphics_quad_y,x
+    sec
+    sbc zp_gfx_y
+    beq Flat
+    bcs Edge
+Stop:                                  ; going up, or every edge flat: x stays
+    lda #$FF
+    sta \end
+    lda #0
+    sta \rem
+    sta \step
+    sta \step+1
+    sta \stepx
+    sta \stepx+1
+    rts
+Flat:                                  ; the flat edge is on this row: fill it
+    stx \at                            ; (the row's own span then joins it)
+    lda \xlow
+    sta zp_gfx_x_low
+    lda \xhigh
+    sta zp_gfx_x_high
+    lda graphics_quad_x,x
+    sta zp_gfx_endx_low
+    lda graphics_quad_x+1,x
+    sta zp_gfx_endx_high
+    jsr Graphics_Quad_Span
+    dec graphics_quad_guard
+    bne Corner
+    beq Stop
+Edge:                                  ; A = the edge's height
+    stx \at
+    sta zp_param1_low
+    eor #$FF
+    sta \bias
+    clc
+    adc #1
+    sta \error                         ; error 0, biased
+    lda graphics_quad_y,x
+    sta \end
+    lda #0
+    sta zp_param1_high
+    ldy #0                             ; dx = the next corner's x - x
+    sec
+    lda graphics_quad_x,x
+    sbc \xlow
+    sta zp_param2_low
+    lda graphics_quad_x+1,x
+    sbc \xhigh
+    sta zp_param2_high
+    bpl +
+    jsr Graphics_Quad_NegateParam2
+    ldy #$FF
++   sty graphics_quad_sign
+    jsr Divide16Core                   ; |dx| / height, remainder in param0
+    lda zp_param0_low
+    sta \rem
+    lda graphics_quad_sign
+    beq +
+    jsr Graphics_Quad_NegateParam2
++   lda zp_param2_low
+    sta \step
+    lda zp_param2_high
+    sta \step+1
+    lda graphics_quad_sign             ; + the extra pixel: $0001 or $FFFF
+    ora #1
+    clc
+    adc zp_param2_low
+    sta \stepx
+    lda graphics_quad_sign
+    adc zp_param2_high
+    sta \stepx+1
+    rts
+.endm
+
+; zp_param2 = -zp_param2 (16-bit).
+Graphics_Quad_NegateParam2:
+    sec
+    lda #0
+    sbc zp_param2_low
+    sta zp_param2_low
+    lda #0
+    sbc zp_param2_high
+    sta zp_param2_high
+    rts
+
+Graphics_Quad_NextA:
+    #graphics_quad_next graphics_quad_a_at, zp_gfx_quad_a_x_low, zp_gfx_quad_a_x_high, zp_gfx_quad_a_error, zp_gfx_quad_a_rem, zp_gfx_quad_a_end, graphics_quad_a_step, graphics_quad_a_stepx, graphics_quad_a_bias, 2
+Graphics_Quad_NextB:
+    #graphics_quad_next graphics_quad_b_at, zp_gfx_quad_b_x_low, zp_gfx_quad_b_x_high, zp_gfx_quad_b_error, zp_gfx_quad_b_rem, zp_gfx_quad_b_end, graphics_quad_b_step, graphics_quad_b_stepx, graphics_quad_b_bias, 6
+
+; One chain's next row: x += step, or the step with the extra pixel when the
+; error's add carries; then, at the end of its edge, the chain's next edge.
+graphics_quad_edge .macro xlow, xhigh, error, rem, end, step, stepx, bias, next, wide
+    lda \error
+    clc
+    adc \rem
+    bcc NoExtra
+    adc \bias                          ; carry set: + 256 - height
+    sta \error
+    clc
+    lda \xlow
+    adc \stepx
+    sta \xlow
+.if \wide
+    lda \xhigh
+    adc \stepx+1
+    sta \xhigh
+.endif
+    jmp Stepped
+NoExtra:
+    sta \error                         ; carry still clear
+    lda \xlow
+    adc \step
+    sta \xlow
+.if \wide
+    lda \xhigh
+    adc \step+1
+    sta \xhigh
+.endif
+Stepped:
+    lda zp_gfx_y
+    cmp \end
+    bne +
+    cmp zp_gfx_endy                    ; not past the bottom corner
+    beq +
+    jsr \next
++
+.endm
+
+; The row loop: wide = 0 when every x is under 256 (high bytes not read).
+graphics_quad_rows .macro wide
+RowLoop:
+    lda zp_gfx_quad_a_x_low            ; the two chains' x, in order
+    cmp zp_gfx_quad_b_x_low
+.if \wide
+    lda zp_gfx_quad_a_x_high
+    sbc zp_gfx_quad_b_x_high
+.endif
+    bcs BLeft
+    lda zp_gfx_quad_a_x_low
+    sta zp_gfx_x_low
+    lda zp_gfx_quad_b_x_low
+    sta zp_gfx_endx_low
+.if \wide
+    lda zp_gfx_quad_a_x_high
+    sta zp_gfx_x_high
+    lda zp_gfx_quad_b_x_high
+    sta zp_gfx_endx_high
+.endif
+    jmp Ordered
+BLeft:
+    lda zp_gfx_quad_b_x_low
+    sta zp_gfx_x_low
+    lda zp_gfx_quad_a_x_low
+    sta zp_gfx_endx_low
+.if \wide
+    lda zp_gfx_quad_b_x_high
+    sta zp_gfx_x_high
+    lda zp_gfx_quad_a_x_high
+    sta zp_gfx_endx_high
+.endif
+Ordered:
+.if \wide
+    jsr Graphics_SpanEdges
+.else
+    jsr Graphics_SpanEdges8
+.endif
+    lda zp_gfx_x_low                   ; the span's first byte: the row + (x & ~7)
+    and #$F8
+    clc
+    adc graphics_quad_row
+    sta zp_gfx_ptr_low
+    lda graphics_quad_row+1
+.if \wide
+    adc zp_gfx_x_high
+.else
+    adc #0
+.endif
+    sta zp_gfx_ptr_high
+    jsr Graphics_SpanRow
+    lda zp_gfx_y
+    cmp zp_gfx_endy
+    beq Done
+    inc zp_gfx_y
+
+    ; the next row: +1 within a cell, +313 into the next cell row, of which
+    ; the inc did 1 (the low byte is 64n + 0..7, never $FF: no carry)
+    inc graphics_quad_row
+    lda graphics_quad_row
+    and #7
+    bne RowDone
+    lda graphics_quad_row
+    clc
+    adc #<312
+    sta graphics_quad_row
+    lda graphics_quad_row+1
+    adc #>312
+    sta graphics_quad_row+1
+RowDone:
+    #graphics_quad_edge zp_gfx_quad_a_x_low, zp_gfx_quad_a_x_high, zp_gfx_quad_a_error, zp_gfx_quad_a_rem, zp_gfx_quad_a_end, graphics_quad_a_step, graphics_quad_a_stepx, graphics_quad_a_bias, Graphics_Quad_NextA, \wide
+    #graphics_quad_edge zp_gfx_quad_b_x_low, zp_gfx_quad_b_x_high, zp_gfx_quad_b_error, zp_gfx_quad_b_rem, zp_gfx_quad_b_end, graphics_quad_b_step, graphics_quad_b_stepx, graphics_quad_b_bias, Graphics_Quad_NextB, \wide
+    jmp RowLoop
+Done:
+    rts
+.endm
+
+Graphics_FillQuad_Core:
+    lda graphics_quad_x+1
+    ora graphics_quad_x+3
+    ora graphics_quad_x+5
+    ora graphics_quad_x+7
+    sta graphics_quad_wide
+
+    ldx #0                             ; the top corner (the first with the
+    lda graphics_quad_y                ; smallest y) and the bottom row
+    sta zp_gfx_y
+    sta zp_gfx_endy
+    ldy #2
+-   lda graphics_quad_y,y
+    cmp zp_gfx_y
+    bcs +
+    sta zp_gfx_y
+    tya
+    tax
+    lda graphics_quad_y,y
++   cmp zp_gfx_endy
+    bcc +
+    sta zp_gfx_endy
++   iny
+    iny
+    cpy #8
+    bne -
+    stx graphics_quad_a_at
+    stx graphics_quad_b_at
+
+    jsr Graphics_SpanFillSetup
+    lda zp_gfx_y                       ; the top row's address at x = 0
+    lsr
+    lsr
+    lsr
+    tax
+    lda zp_gfx_y
+    and #7
+    ora bitmap_cellrow_low,x
+    sta graphics_quad_row
+    lda bitmap_cellrow_high,x
+.if GRAPHICS_DOUBLE_BUFFER
+    clc
+    adc graphics_draw_delta
+.endif
+    sta graphics_quad_row+1
+
+    lda zp_gfx_y
+    cmp zp_gfx_endy
+    beq Graphics_FillQuad_Flat
+    jsr Graphics_Quad_NextA
+    jsr Graphics_Quad_NextB
+    lda graphics_quad_wide
+    bne Graphics_FillQuad_Wide
+    #graphics_quad_rows 0
+Graphics_FillQuad_Wide:
+    #graphics_quad_rows 1
+
+; No height: one row, from the smallest x to the largest.
+Graphics_FillQuad_Flat:
+    lda #$FF
+    sta zp_gfx_x_low
+    sta zp_gfx_x_high
+    lda #0
+    sta zp_gfx_endx_low
+    sta zp_gfx_endx_high
+    ldy #0
+-   lda graphics_quad_x,y
+    cmp zp_gfx_x_low
+    lda graphics_quad_x+1,y
+    sbc zp_gfx_x_high
+    bcs +
+    lda graphics_quad_x,y
+    sta zp_gfx_x_low
+    lda graphics_quad_x+1,y
+    sta zp_gfx_x_high
++   lda graphics_quad_x,y
+    cmp zp_gfx_endx_low
+    lda graphics_quad_x+1,y
+    sbc zp_gfx_endx_high
+    bcc +
+    lda graphics_quad_x,y
+    sta zp_gfx_endx_low
+    lda graphics_quad_x+1,y
+    sta zp_gfx_endx_high
++   iny
+    iny
+    cpy #8
+    bne -
+    jmp Graphics_Quad_Fill
+
+; Fills zp_gfx_x .. zp_gfx_endx (either order, 16-bit) on the row at
+; graphics_quad_row. Destroys A, X, Y and the span scratch.
+Graphics_Quad_Span:
+    lda zp_gfx_endx_low
+    cmp zp_gfx_x_low
+    lda zp_gfx_endx_high
+    sbc zp_gfx_x_high
+    bcs Graphics_Quad_Fill
+    ldx zp_gfx_x_low
+    lda zp_gfx_endx_low
+    sta zp_gfx_x_low
+    stx zp_gfx_endx_low
+    ldx zp_gfx_x_high
+    lda zp_gfx_endx_high
+    sta zp_gfx_x_high
+    stx zp_gfx_endx_high
+Graphics_Quad_Fill:
+    jsr Graphics_SpanEdges
+    lda zp_gfx_x_low
+    and #$F8
+    clc
+    adc graphics_quad_row
+    sta zp_gfx_ptr_low
+    lda graphics_quad_row+1
+    adc zp_gfx_x_high
+    sta zp_gfx_ptr_high
+    jmp Graphics_SpanRow
+
+Screen_FillQuad:
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_int zp_gfx_color
+    #stack_pull_int zp_gfx_on
+    #stack_pull_int16 graphics_quad_y+6
+    #stack_pull_int16 graphics_quad_x+6
+    #stack_pull_int16 graphics_quad_y+4
+    #stack_pull_int16 graphics_quad_x+4
+    #stack_pull_int16 graphics_quad_y+2
+    #stack_pull_int16 graphics_quad_x+2
+    #stack_pull_int16 graphics_quad_y
+    #stack_pull_int16 graphics_quad_x
+    #gfx_ram_on
+    jsr Graphics_FillQuad_Core
     #gfx_ram_off
     #stack_return_to_saved_address zp_tmp1_low
 .endif

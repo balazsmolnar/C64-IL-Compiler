@@ -295,10 +295,12 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
   $9EB3-$A311 and the heap starts at $A312, so **10,478 bytes
   ($A312-$CBFF) are left for more code, assets and the heap** (7,177
   before those optimizations; the prototype had 25,827).
-- Sprite frames 1-64 are free: they load at the end of the program and are
-  copied under the I/O area at startup; the object tables and heap then
-  reuse that space. (The loaded file must still end below $CC00, which the
-  build checks.) So are `UnderIoArea` images, which load at $0810.
+- Sprite frames 1-64 are free, and so are `UnderIoArea` images: together
+  they load below the program, $0810-$0FFF, as far as they fit, the rest at
+  the program's end, and are copied under the I/O area at startup; the
+  object tables and heap then reuse that space. (The loaded file must still
+  end below $CC00, which the build checks; the part below the program
+  never counts against that.)
 - The bitmap is not in the .prg and is not readable from C#
   (`C64.GetMemory` sees the ROM there); writes work. The drawing routines
   bank the ROM out themselves, with interrupts left on.

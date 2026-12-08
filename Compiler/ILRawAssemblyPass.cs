@@ -26,7 +26,9 @@ namespace Compiler;
 // holding the bytes, and the entry file expands them in the right place.
 // For the same reason sprites.asm also holds the images that live under the
 // I/O area ([RawImage(UnderIoArea = true)]: IO_IMAGE_BYTES, their labels
-// relative to IO_IMAGE_STORE, the io_image_data macro). data.asm ends with
+// relative to IO_IMAGE_STORE, the io_image_data macro), and the two parts
+// the high layout loads all of that under-I/O data in (io_load_low below
+// the program, io_load_high at its end). data.asm ends with
 // IMAGE_ZX0, which tells asm/C64Graphics.asm to link the ZX0 decoder.
 class ILRawAssemblyPass : ICompilerPass
 {
@@ -298,6 +300,7 @@ class ILRawAssemblyPass : ICompilerPass
     // split across the two: its frames must stay consecutive.
     const int SpriteStoreAFrames = 64;
     const int SpriteStoreBFrames = 48;
+    const int LoadGapBytes = 0x1000 - 0x0810;   // below the program: the BASIC line ends at $080D
 
     private static void WriteSpriteStore(CompilerContext context, ImageStore images)
     {
@@ -367,6 +370,22 @@ class ILRawAssemblyPass : ICompilerPass
         WriteBytes(output, images.UnderIo.ToArray(), 0, images.UnderIo.Count);
         output.WriteLine(".endm");
         output.Write(images.UnderIoLabels.ToString());
+
+        // The high graphics layout's under-I/O data as it lies from $D000:
+        // frames 0-63, then the under-I/O images. The entry file loads the
+        // first IO_LOAD_LOW_BYTES of it below the program ($0810-$0FFF) and
+        // the rest at the program's end, where it would otherwise all go:
+        // the program can then grow up to that much further.
+        var underIo = storeA.Concat(images.UnderIo).ToArray();
+        int low = Math.Min(underIo.Length, LoadGapBytes);
+        output.WriteLine($"IO_LOAD_LOW_BYTES = {low}");
+        output.WriteLine($"IO_LOAD_HIGH_BYTES = {underIo.Length - low}");
+        output.WriteLine("io_load_low .macro");
+        WriteBytes(output, underIo, 0, low);
+        output.WriteLine(".endm");
+        output.WriteLine("io_load_high .macro");
+        WriteBytes(output, underIo, low, underIo.Length - low);
+        output.WriteLine(".endm");
     }
 
     private static object GetOrder(object entry) => entry switch

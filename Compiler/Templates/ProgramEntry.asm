@@ -64,20 +64,26 @@ PROGRAM_LIMIT = $d000
 
 #start_at $1000
 
-; [RawImage(UnderIoArea = true)] images: loaded into the gap between the BASIC
-; start line and the program, moved under the I/O area at startup (below).
+; What goes under the I/O area, as it lies there from $D000: sprite frames
+; 0-63, then the [RawImage(UnderIoArea = true)] images. As much of it as fits
+; loads into the gap between the BASIC start line and the program
+; (IO_LOAD_LOW_BYTES, at most $0810-$0FFF), the rest at the program's end
+; (IO_LOAD_HIGH_BYTES, Sprite_InitData below); the startup code moves both
+; under the I/O area (below). sprites.asm makes the split.
 .if IO_IMAGE_BYTES > 0
 .if GRAPHICS_HIGH
 IO_IMAGE_STORE = SPRITE_STORE_A + 64 * SPRITE_FRAMES_A
 .cerror IO_IMAGE_STORE + IO_IMAGE_BYTES > $e000, "[RawImage(UnderIoArea = true)]: the images (", IO_IMAGE_BYTES, " bytes) and the sprite frames do not fit under the I/O area ($D000-$DFFF)."
-* = $0810
-IoImage_Load
-#io_image_data
-.cerror * > $1000, "[RawImage(UnderIoArea = true)]: the images (", IO_IMAGE_BYTES, " bytes) do not fit in the load area $0810-$0FFF (2032 bytes)."
-* = $1000
 .else
 .error "[RawImage(UnderIoArea = true)] needs the high graphics layout: bitmap graphics without double buffering (Screen.SetDrawBuffer/SwapBuffers)."
 .endif
+.endif
+.if GRAPHICS_HIGH && (IO_LOAD_LOW_BYTES > 0)
+* = $0810
+IoLoad_Low
+#io_load_low
+.cerror * > $1000, "the under-I/O data's low part (", IO_LOAD_LOW_BYTES, " bytes) does not fit in the load area $0810-$0FFF"
+* = $1000
 .endif
 
 ; Banks out BASIC ROM -- safe here since the BASIC stub's SYS line has
@@ -139,58 +145,51 @@ lda #<Graphics_RamIrq
 sta $fffe
 lda #>Graphics_RamIrq
 sta $ffff
-.if (SPRITE_FRAMES_A > 0) || (IO_IMAGE_BYTES > 0)
-; Sprite frames 0-63 go to the RAM under the I/O area ($D000), which neither
-; LOAD nor ordinary code can reach: copied here, once, with everything banked
-; out ($01 = $04: RAM everywhere) and interrupts off, from the end of the
-; loaded program (Sprite_InitData, below) -- memory that #initHeap then turns
-; into the object tables and heap, so this must stay ahead of it. Whole
-; pages are copied; the tail of the last one is unused frames. Then the
-; under-I/O images, exactly, after the frames (so the tail of their last page
-; cannot overwrite them), from $0810, which the object tables take over.
-; Runs once even if the program is RUN again: by then the sources have been
-; overwritten.
+; Copies `bytes` bytes from src to dst exactly: whole pages, then the rest.
+io_copy .macro src, dst, bytes
+ldy #0
+.if \bytes >= 256
+ldx #>\bytes
+page
+lda \src,y
+sta \dst,y
+iny
+bne page
+inc page+2
+inc page+5
+dex
+bne page
+.endif
+.if (\bytes & $ff) != 0
+tail
+lda \src + (\bytes & $ff00),y
+sta \dst + (\bytes & $ff00),y
+iny
+cpy #<\bytes
+bne tail
+.endif
+.endm
+.if IO_LOAD_LOW_BYTES + IO_LOAD_HIGH_BYTES > 0
+; Sprite frames 0-63 and the under-I/O images go to the RAM under the I/O
+; area ($D000), which neither LOAD nor ordinary code can reach: copied here,
+; once, with everything banked out ($01 = $04: RAM everywhere) and
+; interrupts off. The low part from $0810 (which the object tables take
+; over), the high part from the end of the loaded program (Sprite_InitData,
+; below: memory that #initHeap then turns into the object tables and heap,
+; so this must stay ahead of it); both exactly, so neither overwrites the
+; other. Runs once even if the program is RUN again: by then the sources
+; have been overwritten.
 lda Sprite_Init_Done
 bne Sprite_Init_Skip
 inc Sprite_Init_Done
 sei
 lda #$04
 sta $01
-.if SPRITE_FRAMES_A > 0
-ldx #(SPRITE_FRAMES_A + 3) / 4
-ldy #0
-Sprite_Init_Copy
-lda Sprite_InitData,y
-sta SPRITE_STORE_A,y
-iny
-bne Sprite_Init_Copy
-inc Sprite_Init_Copy+2
-inc Sprite_Init_Copy+5
-dex
-bne Sprite_Init_Copy
+.if IO_LOAD_LOW_BYTES > 0
+#io_copy IoLoad_Low, SPRITE_STORE_A, IO_LOAD_LOW_BYTES
 .endif
-.if IO_IMAGE_BYTES > 0
-ldy #0
-.if IO_IMAGE_BYTES >= 256
-ldx #>IO_IMAGE_BYTES              ; whole pages
-IoImage_Copy
-lda IoImage_Load,y
-sta IO_IMAGE_STORE,y
-iny
-bne IoImage_Copy
-inc IoImage_Copy+2
-inc IoImage_Copy+5
-dex
-bne IoImage_Copy
-.endif
-.if (IO_IMAGE_BYTES & $ff) != 0
-IoImage_Copy_Tail                 ; the rest
-lda IoImage_Load + (IO_IMAGE_BYTES & $ff00),y
-sta IO_IMAGE_STORE + (IO_IMAGE_BYTES & $ff00),y
-iny
-cpy #<IO_IMAGE_BYTES
-bne IoImage_Copy_Tail
-.endif
+.if IO_LOAD_HIGH_BYTES > 0
+#io_copy Sprite_InitData, SPRITE_STORE_A + IO_LOAD_LOW_BYTES, IO_LOAD_HIGH_BYTES
 .endif
 lda #$06
 sta $01
@@ -317,13 +316,14 @@ SPRITE_STORE_B
 .include "./{{FOLDER}}/generated.asm"
 
 .if GRAPHICS_HIGH
-; Sprite frames 0-63 as loaded; the startup code above moves them under the
-; I/O area. The location counter is then put back, so the object tables and
-; heap (objectTables.asm, .virtual) start right where this data was.
+; The under-I/O data that did not fit below the program (IO_LOAD_HIGH_BYTES)
+; as loaded; the startup code above moves it under the I/O area. The
+; location counter is then put back, so the object tables and heap
+; (objectTables.asm, .virtual) start right where this data was.
 Sprite_InitData
-#sprite_store_data_a
+#io_load_high
 Sprite_InitData_End
-.cerror Sprite_InitData_End > PROGRAM_LIMIT, "Compiled program is too large: the sprite frame data at its end runs past the video matrix / in-place sprite frames."
+.cerror Sprite_InitData_End > PROGRAM_LIMIT, "Compiled program is too large: the sprite frame / image data at its end runs past the video matrix / in-place sprite frames."
 .if SPRITE_FRAMES_B > 0
 * = SPRITE_STORE_B
 #sprite_store_data_b

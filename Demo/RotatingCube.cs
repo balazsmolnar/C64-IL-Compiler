@@ -94,9 +94,17 @@ class RotatingCube
     const BitmapColorSource ColorY = BitmapColorSource.MatrixLow;
     const BitmapColorSource ColorZ = BitmapColorSource.ColorRam;
 
+    // Once: the tables.
     public void Init()
     {
         BuildTables();
+    }
+
+    // Every time the cube comes on (right after SetScreenMode, which clears
+    // both buffers and shows buffer 0): back to its starting position, no
+    // frames to erase yet.
+    public void Start()
+    {
         angleY_ = 0;
         angleX_ = 5;    // an initial tilt of about 0.4 radians
         centerX_ = 128;
@@ -105,6 +113,8 @@ class RotatingCube
         velY_ = 3;
         zOffset_ = 0;
         velZ_ = 6;      // 1.5 pixels
+        visXp_ = visXn_ = visYp_ = visYn_ = visZp_ = visZn_ = false;
+        pvisXp_ = pvisXn_ = pvisYp_ = pvisYn_ = pvisZp_ = pvisZn_ = false;
 
         // C64.Screen.DoubleBuffered lets one build be compared both ways
         // (patch its own backing byte to see the flicker the double

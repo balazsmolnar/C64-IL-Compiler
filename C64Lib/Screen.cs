@@ -228,6 +228,15 @@ namespace C64Lib
             // other shapes. See asm/C64Graphics.asm's Graphics_FillQuad_Core.
             public static void FillQuad(ulong x0, ulong y0, ulong x1, ulong y1, ulong x2, ulong y2, ulong x3, ulong y3, bool on = true, BitmapColorSource colorSource = BitmapColorSource.ColorRam) { }
 
+            // FillQuad with two multicolor sources mixed: mixQuarters (0-4)
+            // quarters of the double-wide pixels take mixWith, in an
+            // ordered dither (1: every other pixel of every other row, 2: a
+            // checkerboard, 3: all but one in four), for shades in between
+            // the two. The
+            // pattern is anchored to the screen, so neighbouring shapes'
+            // patterns line up. Under hi-res: colorSource only.
+            public static void FillQuadMixed(ulong x0, ulong y0, ulong x1, ulong y1, ulong x2, ulong y2, ulong x3, ulong y3, BitmapColorSource colorSource, BitmapColorSource mixWith, uint mixQuarters) { }
+
             // Decompresses and blits a stencil bitmap imported via
             // [assembly: RawBitmap(...)] -- a single-color (1 bit/pixel)
             // stencil: "on" pixels are painted in colorSource (same

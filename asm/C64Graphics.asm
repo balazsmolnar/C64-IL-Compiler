@@ -20,6 +20,7 @@ Flag_Screen_DrawLine = 0
 Flag_Screen_DrawRectangle = 0
 Flag_Screen_DrawTrapezoid = 0
 Flag_Screen_FillQuad = 0
+Flag_Screen_FillQuadMixed = 0
 Flag_Screen_DrawCircle = 0
 Flag_Screen_SetDrawBuffer = 0
 Flag_Screen_SwapBuffers = 0
@@ -61,6 +62,9 @@ GRAPHICS_HIGH = 0
 IMAGE_ZX0 = 0
 IO_IMAGE_BYTES = 0
 .endweak
+
+; FillQuad's machinery, for either call.
+GRAPHICS_QUAD = Flag_Screen_FillQuad | Flag_Screen_FillQuadMixed
 
 ; ===========================================================================
 ; The high layout: reading the bitmap
@@ -166,7 +170,7 @@ Screen_WaitForVBlank:
 ; line) to pick which pixel format to plot. Declared here, gated broadly
 ; (writer OR every reader), so it exists whenever any of them are compiled,
 ; matching graphics_saved_d018's own pattern below.
-.if Flag_Screen_SetScreenMode | Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_MirrorCells | Flag_Screen_MirrorCellColors
+.if Flag_Screen_SetScreenMode | Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_MirrorCells | Flag_Screen_MirrorCellColors
 graphics_multicolor_active .byte 0
 .endif
 
@@ -179,7 +183,7 @@ graphics_multicolor_active .byte 0
 ; never needs, so a program using ONLY DrawBitmap doesn't pay for
 ; SetPixel's own code.
 ; ===========================================================================
-.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap
+.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap
 
 ; Bitmap memory is organized in 8x8 cells (8 consecutive scanline bytes per
 ; cell, cells in the same row-major 40x25 order as the text screen/
@@ -681,7 +685,7 @@ Screen_SetBitmapColors:
 ; Shared line-plotting helpers -- used by DrawRectangle/DrawTrapezoid
 ; directly, and by DrawLine/DrawCircle for their own straight spans.
 ; ===========================================================================
-.if Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_DrawCircle
+.if Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle
 
 ; Which bits of a byte a span touches in its first / last byte. The first
 ; byte is covered from a column to its right edge (span_left_mask, indexed
@@ -773,7 +777,7 @@ Graphics_SpanEdges:
     sec
     sbc zp_gfx_sy
     sta zp_gfx_span_count
-.if Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad
+.if Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD
     jmp Graphics_SpanEdges_Masks
 
 ; The same, for x0 and x1 both under 256 (their high bytes are not read):
@@ -2044,7 +2048,7 @@ Screen_DrawTrapezoid:
 ; ===========================================================================
 ; Screen.FillQuad
 ; ===========================================================================
-.if Flag_Screen_FillQuad
+.if GRAPHICS_QUAD
 
 ; Fills a convex quadrilateral given by its four corners in order around it
 ; (either direction): every row from the top corner to the bottom one, from
@@ -2082,6 +2086,37 @@ graphics_quad_a_bias  .byte 0      ; 255 - the edge's height
 graphics_quad_b_step  .word 0
 graphics_quad_b_stepx .word 0
 graphics_quad_b_bias  .byte 0
+.if Flag_Screen_FillQuadMixed
+; FillQuadMixed: the fill of rows y & 3 = 0..3; the bits the two colors
+; differ in (0 for a plain fill); the mix's row of graphics_quad_mix_masks.
+graphics_quad_fills .fill 4
+graphics_quad_diff  .byte 0
+graphics_quad_mix   .byte 0
+
+; Which double-wide pixels (2-bit pairs) of a byte take the mix color, for
+; rows y & 3 = 0..3, by quarters of mix 0..4: an ordered dither, each
+; amount's pixels a subset of the next one's, so neighbouring shades blend
+; smoothly: every other pixel of every other row, the checkerboard, and
+; the checkerboard with the rows in between full. (Patterns along a
+; diagonal show as stripes with pixels this wide.)
+graphics_quad_mix_masks
+    .byte $00, $00, $00, $00
+    .byte $CC, $00, $CC, $00
+    .byte $CC, $33, $CC, $33
+    .byte $CC, $FF, $CC, $FF
+    .byte $FF, $FF, $FF, $FF
+.endif
+
+; FillQuadMixed only: this row's fill, from zp_gfx_y & 3.
+graphics_quad_row_fill .macro
+.if Flag_Screen_FillQuadMixed
+    lda zp_gfx_y
+    and #3
+    tax
+    lda graphics_quad_fills,x
+    sta zp_gfx_span_fill
+.endif
+.endm
 
 ; Sets up a chain's next edge, from the corner at its _at to the next one
 ; (dir 2 forwards, 6 backwards): crosses flat edges (filling each on the
@@ -2264,6 +2299,7 @@ BLeft:
     sta zp_gfx_endx_high
 .endif
 Ordered:
+    #graphics_quad_row_fill
 .if \wide
     jsr Graphics_SpanEdges
 .else
@@ -2338,6 +2374,20 @@ Graphics_FillQuad_Core:
     stx graphics_quad_b_at
 
     jsr Graphics_SpanFillSetup
+.if Flag_Screen_FillQuadMixed
+    ; Each row's fill: the first color's, with the mix's pixels switched
+    ; to the mix color (fill ^ (fill ^ mix) & mask).
+    ldx #3
+-   txa
+    ora graphics_quad_mix
+    tay
+    lda graphics_quad_mix_masks,y
+    and graphics_quad_diff
+    eor zp_gfx_span_fill
+    sta graphics_quad_fills,x
+    dex
+    bpl -
+.endif
     lda zp_gfx_y                       ; the top row's address at x = 0
     lsr
     lsr
@@ -2415,6 +2465,7 @@ Graphics_Quad_Span:
     sta zp_gfx_x_high
     stx zp_gfx_endx_high
 Graphics_Quad_Fill:
+    #graphics_quad_row_fill
     jsr Graphics_SpanEdges
     lda zp_gfx_x_low
     and #$F8
@@ -2430,6 +2481,11 @@ Screen_FillQuad:
     #stack_save_return_adress zp_tmp1_low
     #stack_pull_int zp_gfx_color
     #stack_pull_int zp_gfx_on
+.if Flag_Screen_FillQuadMixed
+    lda #0
+    sta graphics_quad_diff
+.endif
+Screen_FillQuad_Corners:
     #stack_pull_int16 graphics_quad_y+6
     #stack_pull_int16 graphics_quad_x+6
     #stack_pull_int16 graphics_quad_y+4
@@ -2442,6 +2498,31 @@ Screen_FillQuad:
     jsr Graphics_FillQuad_Core
     #gfx_ram_off
     #stack_return_to_saved_address zp_tmp1_low
+
+; Screen.FillQuadMixed: the same, filled with two multicolor sources mixed
+; in a 4x4 ordered dither (mixQuarters 0..4 of the double-wide pixels in the
+; mix color), an in-between shade. Hi-res: the first color only.
+.if Flag_Screen_FillQuadMixed
+Screen_FillQuadMixed:
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_int_a                  ; the quarters: their row of masks
+    asl
+    asl
+    sta graphics_quad_mix
+    #stack_pull_int zp_gfx_on          ; (scratch) the mix
+    #stack_pull_int zp_gfx_color
+    lda #0
+    ldx graphics_multicolor_active
+    beq +
+    ldx zp_gfx_on
+    lda mc_fill_pattern,x
+    ldx zp_gfx_color
+    eor mc_fill_pattern,x
++   sta graphics_quad_diff
+    lda #1
+    sta zp_gfx_on
+    jmp Screen_FillQuad_Corners
+.endif
 .endif
 
 ; ===========================================================================

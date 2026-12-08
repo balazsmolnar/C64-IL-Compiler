@@ -52,6 +52,7 @@ Flag_Screen_DrawLine = 1
 Flag_Screen_DrawCircle = 1
 Flag_Screen_DrawTrapezoid = 1
 Flag_Screen_FillQuad = 1
+Flag_Screen_FillQuadMixed = 1
 Flag_Screen_ClearBitmap = 1
 Graphics_Bitmap = ${BitmapAddress:x4}
 ; the code above both bitmap pages the tests use ($2000, and $4000 for
@@ -1027,11 +1028,17 @@ Harness_Line
         }
         emulator.SetMemory(Label("zp_gfx_on"), (byte)(on ? 1 : 0));
         emulator.SetMemory(Label("zp_gfx_color"), (byte)colorSource);
+        emulator.SetMemory(Label("graphics_quad_diff"), 0);
     }
 
-    void RunQuad(int[] xs, int[] ys, bool on, int colorSource)
+    void RunQuad(int[] xs, int[] ys, bool on, int colorSource, int mix = -1, int quarters = 0)
     {
         SetupQuad(xs, ys, on, colorSource);
+        if (mix >= 0)       // as Screen_FillQuadMixed sets it up
+        {
+            emulator.SetMemory(Label("graphics_quad_diff"), (byte)(0x55 * colorSource ^ 0x55 * mix));
+            emulator.SetMemory(Label("graphics_quad_mix"), (byte)(4 * quarters));
+        }
         emulator.SetProgramCounter(Label("Harness_FillQuad"));
         var result = emulator.RunUntil(new HashSet<int>(), 20_000_000, out _, out _);
         Assert.That(result, Is.EqualTo(RunResult.Halted), $"quad {Describe(xs, ys)} didn't finish");
@@ -1134,7 +1141,20 @@ Harness_Line
         }
     }
 
-    void AssertSpans(Dictionary<int, List<(int lo, int hi)>> rows, bool on, int colorSource, bool multicolor, byte initial, string what)
+    // FillQuadMixed's ordered dither: which double-wide pixels take the mix
+    // color, by quarters of mix and row & 3 (bit 3 - x & 3 of a nibble).
+    static readonly int[,] MixPixels =
+    {
+        { 0b0000, 0b0000, 0b0000, 0b0000 },
+        { 0b1010, 0b0000, 0b1010, 0b0000 },
+        { 0b1010, 0b0101, 0b1010, 0b0101 },
+        { 0b1010, 0b1111, 0b1010, 0b1111 },
+        { 0b1111, 0b1111, 0b1111, 0b1111 },
+    };
+
+    // mix: FillQuadMixed's second color (-1 for a plain fill), on quarters
+    // of the double-wide pixels.
+    void AssertSpans(Dictionary<int, List<(int lo, int hi)>> rows, bool on, int colorSource, bool multicolor, byte initial, string what, int mix = -1, int quarters = 0)
     {
         for (int y = 0; y < 200; y++)
         {
@@ -1146,7 +1166,8 @@ Harness_Line
                 {
                     bool touched = spans.Any(t => PairAffected(x, t.lo, t.hi));
                     int initialPair = (initial >> (6 - ((x & 6) >> 1) * 2)) & 3;
-                    int expected = touched ? (on ? colorSource : 0) : initialPair;
+                    int color = mix >= 0 && (MixPixels[quarters, y & 3] & (8 >> ((x >> 1) & 3))) != 0 ? mix : colorSource;
+                    int expected = touched ? (on ? color : 0) : initialPair;
                     if (PixelPair(x, y) != expected)
                         Assert.Fail($"{what}: row y={y}: pair at x={x} is {PixelPair(x, y)}, expected {expected} (span [{span.Item1},{span.Item2}])");
                 }
@@ -1200,6 +1221,25 @@ Harness_Line
             SetMultiColor(multicolor);
             RunQuad(xs, ys, on, color);
             AssertSpans(QuadModel(xs, ys), on, color, multicolor, initial, Describe(xs, ys));
+        }
+    }
+
+    // FillQuadMixed: the same shapes, two colors mixed in every amount,
+    // anchored to the screen (both loops, and the one-row path).
+    [Test]
+    public void FillQuadMixed_Random_Convex_Match_Model()
+    {
+        var random = new Random(7);
+        for (int i = 0; i < 80; i++)
+        {
+            var (xs, ys) = RandomConvexQuad(random, i % 2 == 0 ? 320 : 256);
+            if (i % 10 == 0)
+                ys = new[] { ys[0], ys[0], ys[0], ys[0] };
+            int color = random.Next(4), mix = random.Next(4), quarters = random.Next(5);
+            FillBitmap(0x1B);
+            SetMultiColor(true);
+            RunQuad(xs, ys, true, color, mix, quarters);
+            AssertSpans(QuadModel(xs, ys), true, color, true, 0x1B, $"{Describe(xs, ys)} {color}/{mix} x{quarters}", mix, quarters);
         }
     }
 

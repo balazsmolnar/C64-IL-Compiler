@@ -989,9 +989,10 @@ github.com/balazsmolnar/C64-IL-Compiler
   with the commit it was measured on. Slide 12's Catacombs figure (10,478)
   is the same quantity ("left for more code, assets and the heap").
 - **As measured with the prompt slide (13) added and
-  `ILMethodLoopEntryOptimizer` in the compiler**: program end `$C7D7`,
-  + 56 + 26, heap `$C829`: **983 BYTES FREE** (951 before that pass,
-  which dropped ten loop-entry jumps, 30 bytes). It fits because the
+  `ILMethodLoopEntryOptimizer` in the compiler**: program end `$C7D0`,
+  + 56 + 26, heap `$C822`: **990 BYTES FREE** (951 before that pass,
+  which dropped ten loop-entry jumps, 30 bytes; 983 before the footer
+  read its two numbers into locals, `Helper/Master.cs`, 7 bytes). It fits because the
   under-I/O data (sprite frames, then the cover) now loads as far as it
   goes below the program, $0810-$0FFF, and only the rest at its end
   (`Compiler/Templates/ProgramEntry.asm`, `IO_LOAD_LOW_BYTES` /

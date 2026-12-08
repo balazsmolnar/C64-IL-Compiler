@@ -1,7 +1,7 @@
 using System;
 using C64Presentation.Slides;
 
-#if !SCENE_ENGINE
+#if !(SCENE_ENGINE || SCENE_ART || SCENE_DISK)
 using C64Presentation.Slides.Part3;
 #endif
 
@@ -15,6 +15,9 @@ static class Program
     // in one program collide.
 #if SCENE_ENGINE
     static readonly Func<Slide>[] Slides = EngineGallery.Slides;
+#elif SCENE_ART || SCENE_DISK
+    // No deck: the art and disk scenes end in their own loops, and their
+    // builds leave the slides out so that they fit (C64Presentation.csproj).
 #else
     static readonly Func<Slide>[] Slides =
     [
@@ -54,6 +57,8 @@ static class Program
 #if SCENE_DISK
         DiskScene.Run();  // art/DiskScene.cs: a picture loaded from the disk
 #endif
+#if !(SCENE_ART || SCENE_DISK)
         Presenter.Present(Slides);
+#endif
     }
 }

@@ -41,9 +41,12 @@ static class Master
     public static void Footer()
     {
         Text.Draw(ContentLeft, Theme.FooterRow, DeckTitle, Theme.Muted);
-        Text.RightNow(ContentRight, Theme.FooterRow, $"{Deck.Number + 1} / {Deck.Count}", Theme.Muted);
+        // The numbers first: a property call inside an interpolation hole
+        // does not compile in every build (the art and disk scenes').
+        uint number = Deck.Number + 1, count = Deck.Count;
+        Text.RightNow(ContentRight, Theme.FooterRow, $"{number} / {count}", Theme.Muted);
 
-        uint done = Theme.Left + (uint)((ulong)Theme.Width * (Deck.Number + 1) / Deck.Count);
+        uint done = Theme.Left + (uint)((ulong)Theme.Width * number / count);
         Deck.Paint(Theme.Left, Theme.ProgressRow, Theme.Width, 1, Theme.Frame, Theme.Background);
         Screen.Fill(ContentLeft, ProgressY, ContentRight, ProgressY + 1);
         Deck.Paint(Theme.Left, Theme.ProgressRow, done - Theme.Left, 1, Theme.Accent, Theme.Background);

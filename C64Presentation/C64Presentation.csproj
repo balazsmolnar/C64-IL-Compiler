@@ -39,10 +39,11 @@
     <EmbeddedResource Include="art\font\build\*.asm;art\engine\build\*.spr;art\build\*.img;art\build\*.spr;art\build\*.asm" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- The gallery build leaves the deck's slides out, so that it fits. (The
-       deck build needs no list: dead-code elimination drops the elements no
-       deck slide uses.) -->
-  <ItemGroup Condition="'$(Scene)' == 'ENGINE'">
+  <!-- The gallery, art and disk builds leave the deck's slides out, so that
+       they fit (and they drop the slides' pictures for the disk's picture
+       buffer, Assets.cs). (The deck build needs no list: dead-code
+       elimination drops the elements no deck slide uses.) -->
+  <ItemGroup Condition="'$(Scene)' == 'ENGINE' or '$(Scene)' == 'ART' or '$(Scene)' == 'DISK'">
     <Compile Remove="Slides\Part1\**;Slides\Part2\**;Slides\Part3\**" />
   </ItemGroup>
 

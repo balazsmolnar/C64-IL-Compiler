@@ -138,7 +138,7 @@ inspect locals and fields, edit a value, see registers and disassembly.
 **21. Thank you.** The C# and Commodore logos settle in. Then the callback:
 *"Remember slide one, 'this slide is a C# program'? So were the other
 twenty."* A C64 boots with 38911 BASIC BYTES FREE (slide 11 showed it); after
-all 21 slides this deck still has **983 BYTES FREE**, counted up on screen. The talk ends on that
+all 21 slides this deck still has **990 BYTES FREE**, counted up on screen. The talk ends on that
 number.
 
 ## Running order
@@ -177,7 +177,7 @@ number.
 - **Honest limits.** Slide 4 shows what does not compile, and slide 20 admits
   that only the innermost method's locals are shown.
 - **Measured, not claimed.** Every number (52 passes, 65 to 22, -24%, over 700
-  tests, 1.6x the 1983 original, 983 bytes free) was measured from this repo; `DECK.md` lists where.
+  tests, 1.6x the 1983 original, 990 bytes free) was measured from this repo; `DECK.md` lists where.
 - **No live demo.** If time allows, the presenter can run `Demo` in VICE after
   slide 21, during questions.
 

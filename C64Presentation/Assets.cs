@@ -43,11 +43,14 @@ using C64Lib;
 // A5 the C64 breadbox, hi-res (slide 3)
 [assembly: RawImage(Resource = "breadbox.img", Label = "Breadbox")]        // 18x8 hires   377
 // A6 icons, PIXELS ONLY: set the cells' colours first. Only the art review
-// pages show them since slide 14 lost its topic row (with the Borrow slide);
-// icon_int8/stack/bitmap/object are built but undeclared since the cuts.
+// pages show them since slide 14 lost its topic row (with the Borrow slide).
 #if SCENE_ART
 [assembly: RawImage(Resource = "icon_gc.img", Label = "IconGc")]           // 3x3 hires     74
 [assembly: RawImage(Resource = "icon_string.img", Label = "IconString")]   // 3x3 hires     47
+[assembly: RawImage(Resource = "icon_int8.img", Label = "IconInt8")]
+[assembly: RawImage(Resource = "icon_stack.img", Label = "IconStack")]
+[assembly: RawImage(Resource = "icon_object.img", Label = "IconObject")]
+[assembly: RawImage(Resource = "icon_bitmap.img", Label = "IconBitmap")]
 #endif
 // The section icon of slide 14 (from the extras)
 [assembly: RawImage(Resource = "sec_chip.img", Label = "SecChip")]         //  6x6 hires   204

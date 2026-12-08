@@ -115,9 +115,10 @@ OBJ_TABLES_FALLBACK = PROGRAM_LIMIT
 ; $0800-$0fff (below the code, which starts at $1000) holds only the BASIC
 ; stub once the program runs: the object tables and localsStack go there
 ; (asm/helper/objectTables.asm), leaving all the RAM after the code to the
-; heap. Not in the double-buffered layout, whose colour matrix is at $0c00.
-; Screen.DrawText's font occupies $0800-$0bff: then only half the tables
-; fit, at $0c00.
+; heap. The double-buffered layout's colour matrix is at $0c00: there only
+; half the tables fit, at $0800-$0bff. Screen.DrawText's font occupies
+; $0800-$0bff: then only half the tables fit, at $0c00 (and none in the
+; double-buffered layout).
 .if !GRAPHICS_DOUBLE_BUFFER
 .if Flag_Screen_DrawText
 OBJ_TABLES_LOW = $0c00
@@ -126,6 +127,9 @@ OBJ_TABLES_LOW_ALL = 0
 OBJ_TABLES_LOW = $0800
 OBJ_TABLES_LOW_ALL = 1
 .endif
+.elsif !Flag_Screen_DrawText
+OBJ_TABLES_LOW = $0800
+OBJ_TABLES_LOW_ALL = 0
 .endif
 
 ; Object allocation must stay below PROGRAM_LIMIT ($d000, the I/O area, or

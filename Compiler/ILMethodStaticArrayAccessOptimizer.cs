@@ -11,8 +11,8 @@ namespace Compiler;
 //   Ldsfld arr; <index>; Ldelem          (8- or 16-bit value-type element)
 //   Ldsfld arr; <index>; <value...>; Stelem
 //
-// where <index> is an int literal, an unpromoted 8-bit local/parameter or
-// an 8-bit static field. Unfused, the array handle and the index are each
+// where <index> is an int literal, an 8-bit local/parameter (in its frame
+// slot or promoted to a zero-page byte) or an 8-bit static field. Unfused, the array handle and the index are each
 // pushed on the hardware stack and pulled back by #ldelem/#stelem; fused,
 // the index goes straight into Y and the handle into X (OpStaticArrayLoad /
 // OpStaticArrayStore). For a store the value expression in between may be
@@ -43,13 +43,13 @@ class ILMethodStaticArrayAccessOptimizer : ICompilerMethodPass
 
             if (lines[k].Operation is OpLdElem && SameElement(lines[k], arr))
             {
-                InsertFused(lines, new OpStaticArrayLoad(arr, lines[j], elementBytes), k, i, j, k);
+                InsertFused(lines, new OpStaticArrayLoad(arr, lines[j], elementBytes, PromotedSlot(context, lines[j])), k, i, j, k);
                 continue;
             }
 
             int s = FindStore(lines, i, j);
             if (s >= 0)
-                InsertFused(lines, new OpStaticArrayStore(arr, lines[j], elementBytes), s, i, j, s);
+                InsertFused(lines, new OpStaticArrayStore(arr, lines[j], elementBytes, PromotedSlot(context, lines[j])), s, i, j, s);
         }
     }
 
@@ -81,20 +81,28 @@ class ILMethodStaticArrayAccessOptimizer : ICompilerMethodPass
         {
             case OpLdConst:
                 return l.RawParameter is int;
-            case OpLdloc ldloc:
-                return context.PromotedLocalSlot(l.SourceMethod, ldloc.VarIndex) == null && l.SourceMethod == null;
+            case OpLdloc:
             case OpLdloc_s:
-                return context.PromotedLocalSlot(l.SourceMethod, (int)l.OriginalParameter) == null && l.SourceMethod == null;
-            case OpLdarg arg:
-                return context.PromotedParameterSlot(arg.ArgIndex) == null && l.SourceMethod == null;
+            case OpLdarg:
             case OpLdarg_s:
-                return context.PromotedParameterSlot((int)l.OriginalParameter) == null && l.SourceMethod == null;
+                return l.SourceMethod == null;
             case OpLdsld:
                 return l.OpCode == ILOpCode.Ldsfld;
             default:
                 return false;
         }
     }
+
+    // The zero-page byte a promoted local/parameter index lives in, or null
+    // (in its frame slot, or not a local at all).
+    private static string PromotedSlot(CompilerMethodContext context, ILOperation l) => l.Operation switch
+    {
+        OpLdloc ldloc => context.PromotedLocalSlot(ldloc.VarIndex),
+        OpLdloc_s => context.PromotedLocalSlot((int)l.OriginalParameter),
+        OpLdarg arg => context.PromotedParameterSlot(arg.ArgIndex),
+        OpLdarg_s => context.PromotedParameterSlot((int)l.OriginalParameter),
+        _ => null,
+    };
 
     // The Stelem consuming the array pushed at `arrIndex`, if everything
     // between the index and it is safe to run before the handle and the

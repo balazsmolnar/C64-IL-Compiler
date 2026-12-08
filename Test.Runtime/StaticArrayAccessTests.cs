@@ -24,6 +24,26 @@ public class StaticArrayAccessTests
     static uint ReadAt(uint i) => bytes[i];
     static ulong ReadWordAt(uint i) => words[i];
 
+    // Leaf methods: their loop counters are promoted to zero page
+    // (ILMethodPromoteLocalsPass), and the fused access reads the index
+    // from there. Each is called twice, so it is not inlined.
+    static void FillLeaf()
+    {
+        for (uint i = 0; i < 8; i++)
+        {
+            bytes[i] = i * 3 + 1;
+            words[i] = (ulong)i * 1000 + 7;
+        }
+    }
+
+    static ulong SumLeaf()
+    {
+        ulong sum = 0;
+        for (uint i = 0; i < 8; i++)
+            sum += bytes[i] + words[i];
+        return sum;
+    }
+
     [Test]
     public void Byte_Elements_Read_And_Write_With_Every_Index_Kind()
     {
@@ -58,6 +78,23 @@ public class StaticArrayAccessTests
         Assert.IsTrue(ReadWordAt(3) == 65000);
         Assert.IsTrue(words[index] == 65000);
         Assert.IsTrue(words[i] + words[1] == 2234);
+    }
+
+    [Test]
+    public void Zero_Page_Index_In_A_Leaf_Method()
+    {
+        bytes = new uint[8];
+        words = new ulong[8];
+        FillLeaf();
+        FillLeaf();
+        Assert.AreEqual(ReadAt(0), 1u);
+        Assert.AreEqual(ReadAt(7), 22u);
+        Assert.IsTrue(ReadWordAt(5) == 5007);
+        // bytes: 1+4+...+22 = 92; words: 28000 + 56
+        Assert.IsTrue(SumLeaf() == 28148);
+        Assert.IsTrue(SumLeaf() == 28148);
+        Assert.IsTrue(SumLeaf() == 28148);
+        Assert.IsTrue(SumLeaf() == 28148);
     }
 
     [Test]

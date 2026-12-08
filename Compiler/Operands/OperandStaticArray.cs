@@ -9,12 +9,16 @@ abstract class OpStaticArrayAccess : OpBase
 {
     private readonly ILOperation _array;
     private readonly ILOperation _index;
+    private readonly string _promotedSlot;
     protected readonly int ElementBytes;
 
-    protected OpStaticArrayAccess(ILOperation array, ILOperation index, int elementBytes) : base(0)
+    // promotedSlot: the zero-page byte of an index local/parameter
+    // ILMethodPromoteLocalsPass/ILMethodPromoteParametersPass moved there.
+    protected OpStaticArrayAccess(ILOperation array, ILOperation index, int elementBytes, string promotedSlot) : base(0)
     {
         _array = array;
         _index = index;
+        _promotedSlot = promotedSlot;
         ElementBytes = elementBytes;
     }
 
@@ -25,6 +29,9 @@ abstract class OpStaticArrayAccess : OpBase
         bool wide = ElementBytes == 2;
         switch (_index.Operation)
         {
+            case not OpLdConst and not OpLdsld when _promotedSlot != null:
+                y = wide ? $"lda {_promotedSlot}\nasl\ntay" : $"ldy {_promotedSlot}";
+                break;
             case OpLdConst:
                 y = $"ldy #<{(wide ? (int)_index.RawParameter * 2 : (int)_index.RawParameter)}";
                 break;
@@ -41,7 +48,7 @@ abstract class OpStaticArrayAccess : OpBase
 
 class OpStaticArrayLoad : OpStaticArrayAccess
 {
-    public OpStaticArrayLoad(ILOperation array, ILOperation index, int elementBytes) : base(array, index, elementBytes)
+    public OpStaticArrayLoad(ILOperation array, ILOperation index, int elementBytes, string promotedSlot) : base(array, index, elementBytes, promotedSlot)
     {
     }
 
@@ -53,7 +60,7 @@ class OpStaticArrayLoad : OpStaticArrayAccess
 
 class OpStaticArrayStore : OpStaticArrayAccess
 {
-    public OpStaticArrayStore(ILOperation array, ILOperation index, int elementBytes) : base(array, index, elementBytes)
+    public OpStaticArrayStore(ILOperation array, ILOperation index, int elementBytes, string promotedSlot) : base(array, index, elementBytes, promotedSlot)
     {
     }
 

@@ -8,7 +8,7 @@ class ILStringResourcesPass : ICompilerPass
         {
             if (context.OptimizedStringValues.Contains(stringResource.Value))
                 continue;
-            string outputLine = $"string_{stringResource.Key} .text \"{stringResource.Value}\",0";
+            string outputLine = $"string_{stringResource.Key} .text {TassText(stringResource.Value)},0";
             context.GlobalOutputFile.WriteLine(outputLine);
         }
 
@@ -29,5 +29,29 @@ class ILStringResourcesPass : ICompilerPass
             context.GlobalOutputFile.WriteLine($"    #div_const{width}_body {divisor}, {skip}");
         }
 
+    }
+
+    // A C# string as 64tass .text operands: quoted, a quote doubled, and a
+    // control character (which cannot stand in an asm line) as its number
+    // (a"b and a newline -> "a""b",10). "" for the empty string.
+    public static string TassText(string value)
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        var run = new System.Text.StringBuilder();
+        foreach (char c in value)
+        {
+            if (c >= ' ')
+            {
+                run.Append(c == '"' ? "\"\"" : c.ToString());
+                continue;
+            }
+            if (run.Length > 0)
+                parts.Add($"\"{run}\"");
+            run.Clear();
+            parts.Add(((int)c).ToString());
+        }
+        if (run.Length > 0 || parts.Count == 0)
+            parts.Add($"\"{run}\"");
+        return string.Join(",", parts);
     }
 }

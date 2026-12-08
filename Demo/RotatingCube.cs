@@ -36,12 +36,12 @@ namespace Demo;
 class RotatingCube
 {
     const long Quarter = 4;                         // units per pixel
-    const long CubeSize = 20;                       // half-edge, pixels
+    const long CubeSize = 16;                       // half-edge, pixels
     const long CubeQ = CubeSize * Quarter;
     const long CamDist = 150;                       // pixels
     // A face is visible when its normal's z is below -CubeSize/CamDist; az_,
-    // bz_ and cz_ are those normals times CubeQ: 80 * 20/150 = 10.7.
-    const long FaceTolerance = 11;
+    // bz_ and cz_ are those normals times CubeQ: 64 * 16/150 = 6.8.
+    const long FaceTolerance = 7;
     const long MinZOffset = -25 * Quarter;
     const long MaxZOffset = 25 * Quarter;
     const long MinCenterX = 65;
@@ -56,7 +56,7 @@ class RotatingCube
     static readonly int[] SinX = new int[StepsX];
     // Perspective: 64 * CamDist / d for a distance d of 85 to 210 pixels
     // (the cube's centre is CamDist +- 25 away, a step more before it
-    // bounces, and its corners up to 35 more), built in Init.
+    // bounces, and its corners up to 28 more), built in Init.
     const uint MinDistance = 85;
     const uint Distances = 126;
     static readonly uint[] Recip = new uint[Distances];

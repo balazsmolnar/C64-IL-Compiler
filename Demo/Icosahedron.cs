@@ -5,8 +5,10 @@ namespace Demo;
 
 // A flat-shaded icosahedron (20 triangles, 12 vertices) tumbling and
 // bouncing in perspective, lit from the upper left front: each face takes
-// one of three shades of gold (multicolor: MatrixHigh yellow, MatrixLow
-// orange, ColorRam brown) from the angle between it and the light.
+// one of nine shades of gold from the angle between it and the light: the
+// three multicolor sources (MatrixHigh yellow, MatrixLow orange, ColorRam
+// brown) and, between each two, a quarter, a half and three quarters of
+// the darker one mixed in (FillQuadMixed).
 //
 // The vertices are (0, +-1, +-phi) and its two rotations through the axes,
 // so after rotating the three axes (the cube's BuildBasis, plus each axis
@@ -57,10 +59,11 @@ static class Icosahedron
     // Quarter) = -47.
     const long FacingZ = -47;
     // Light: toward the upper left and the viewer (-1, 1, -1); the dot
-    // product with 3 g is 503 * cos(angle). Above BrightLevel (cos 0.72)
-    // yellow, above MidLevel (cos 0.26) orange, brown below.
-    const long BrightLevel = 360;
-    const long MidLevel = 130;
+    // product with 3 g is 503 * cos(angle). Yellow above Brightest (cos
+    // 0.87), then a shade darker every LevelStep (cos 0.12) down to brown.
+    const long Brightest = 440;
+    const long LevelStep = 60;
+    const uint Darkest = 8;
 
     static uint angleY_, angleX_, half_;
     // The rotated axes, and the same times phi (see Build in Step).
@@ -220,11 +223,20 @@ static class Icosahedron
             if (z >= FacingZ)
                 continue;
             long light = PY[a] + PY[b] + PY[c] - PX[a] - PX[b] - PX[c] - z;
-            BitmapColorSource color = light > BrightLevel ? BitmapColorSource.MatrixHigh
-                                    : light > MidLevel ? BitmapColorSource.MatrixLow
+            // 0 yellow .. 4 orange .. 8 brown: quarters of the next color down.
+            uint level = 0;
+            if (light <= Brightest)
+            {
+                level = 1 + (uint)((ulong)(Brightest - light) / (ulong)LevelStep);
+                if (level > Darkest)
+                    level = Darkest;
+            }
+            BitmapColorSource color = level < 4 ? BitmapColorSource.MatrixHigh
+                                    : level < 8 ? BitmapColorSource.MatrixLow
                                     : BitmapColorSource.ColorRam;
+            BitmapColorSource darker = level < 4 ? BitmapColorSource.MatrixLow : BitmapColorSource.ColorRam;
             uint cx = SX[c], cy = SY[c];
-            C64.Screen.FillQuad(SX[a], SY[a], SX[b], SY[b], cx, cy, cx, cy, true, color);
+            C64.Screen.FillQuadMixed(SX[a], SY[a], SX[b], SY[b], cx, cy, cx, cy, color, darker, level & 3);
         }
     }
 }

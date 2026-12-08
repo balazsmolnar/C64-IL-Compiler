@@ -7,7 +7,7 @@ namespace Demo;
 // size/complexity of a full game. For the Hunchback game (previously here),
 // see the Hunchback/ project.
 //
-// Four 3D demos taking turns, about 25 seconds each, all on light blue and
+// Four 3D demos taking turns, 10 seconds each, all on light blue and
 // double buffered: a wireframe globe (RotatingSphere.cs, hi-res), a solid
 // cube (RotatingCube.cs, multicolor), a flat-shaded icosahedron
 // (Icosahedron.cs, multicolor) and a warp-speed starfield (Starfield.cs,
@@ -17,9 +17,10 @@ class Program
 {
     // The KERNAL's jiffy clock ($A0-$A2, 60 ticks a second) keeps running:
     // the graphics routines' RAM interrupt handler still enters the
-    // KERNAL's own. Its middle byte goes up every 256/60 = 4.3 seconds.
+    // KERNAL's own. Its lower two bytes count jiffies for 18 minutes.
     const ulong JiffyMiddle = 0xA1;
-    const uint TurnTicks = 6;       // about 25.6 seconds
+    const ulong JiffyLow = 0xA2;
+    const ulong TurnJiffies = 600;  // 10 seconds
 
     static void Main()
     {
@@ -36,7 +37,7 @@ class Program
         {
             HiRes();
             RotatingSphere.Start();
-            uint start = Now();
+            ulong start = Now();
             while (Running(start))
                 RotatingSphere.Step();
             RotatingSphere.End();
@@ -90,7 +91,18 @@ class Program
         C64.FillMemory(0xD800UL + 750UL, colorRam, 250);
     }
 
-    static uint Now() => C64.GetMemory(JiffyMiddle, 0);
+    // The interrupt can tick the clock between the two reads: read the
+    // middle byte again, and once more if it moved.
+    static ulong Now()
+    {
+        uint middle, low;
+        do
+        {
+            middle = C64.GetMemory(JiffyMiddle, 0);
+            low = C64.GetMemory(JiffyLow, 0);
+        } while (middle != C64.GetMemory(JiffyMiddle, 0));
+        return ((ulong)middle << 8) + low;
+    }
 
-    static bool Running(uint start) => ((Now() - start) & 0xFF) < TurnTicks;
+    static bool Running(ulong start) => Now() - start < TurnJiffies;
 }

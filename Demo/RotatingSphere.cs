@@ -46,8 +46,11 @@ static class RotatingSphere
     const long CosTilt = 58;        // 64 * cos 25 degrees
     const long SinTilt = 27;        // 64 * sin 25 degrees
 
-    // 64 * sin(2 pi t / 48), built in Build.
-    static readonly int[] Sin = new int[Steps];
+    // The tables below are built when the globe's turn starts and dropped
+    // when it ends (the demos' tables would not all fit in the heap at
+    // once; an array nothing refers to any more is freed).
+    // 64 * sin(2 pi t / 48).
+    static int[] Sin;
     // 64 * cos and 64 * sin of each ring's latitude, north to south.
     static readonly int[] RingCos = { 32, 55, 64, 55, 32 };
     static readonly int[] RingSin = { 55, 32, 0, -32, -55 };
@@ -55,13 +58,13 @@ static class RotatingSphere
     // Ring point (ring, step) at index ring * 48 + step: its position in the
     // globe's box (0..Size) and its depth (half of 64 * z, toward the
     // viewer positive).
-    static readonly uint[] PointX = new uint[Rings * Steps];
-    static readonly uint[] PointY = new uint[Rings * Steps];
-    static readonly int[] PointZ = new int[Rings * Steps];
+    static uint[] PointX;
+    static uint[] PointY;
+    static int[] PointZ;            // only while Build runs
     // Which segments from ring point (ring, step) face the viewer: to the
     // next point on its ring, down its meridian (to the next ring, or the
     // south pole from the last ring), and up to the north pole (first ring).
-    static readonly uint[] Visible = new uint[Rings * Steps];
+    static uint[] Visible;
     const uint RingBit = 1, DownBit = 2, NorthBit = 4;
     static uint northX_, northY_, southX_, southY_;
     static int northZ_, southZ_;
@@ -73,16 +76,11 @@ static class RotatingSphere
     static long centerX_, centerY_, velX_, velY_;
     static uint left_, top_, oldLeft_, oldTop_, olderLeft_, olderTop_;
 
-    // Once: the tables.
-    public static void Init()
-    {
-        Build();
-    }
-
     // Every time the globe comes on (right after SetScreenMode, which clears
-    // both buffers and shows buffer 0).
+    // both buffers and shows buffer 0): its tables, its starting position.
     public static void Start()
     {
+        Build();
         centerX_ = 128;
         centerY_ = 100;
         velX_ = 3;
@@ -96,8 +94,22 @@ static class RotatingSphere
     static long Shift6(long value) => (long)((ulong)(value + 32768) >> 6) - 512;
     static long Shift7(long value) => (long)((ulong)(value + 32768) >> 7) - 256;
 
+    // When its turn ends.
+    public static void End()
+    {
+        Sin = null;
+        PointX = null;
+        PointY = null;
+        Visible = null;
+    }
+
     static void Build()
     {
+        Sin = new int[Steps];
+        PointX = new uint[Rings * Steps];
+        PointY = new uint[Rings * Steps];
+        PointZ = new int[Rings * Steps];
+        Visible = new uint[Rings * Steps];
         // A quarter wave through the ROM, the rest mirrored.
         for (uint i = 0; i <= Steps / 4; i++)
         {
@@ -147,6 +159,7 @@ static class RotatingSphere
                 index++;
             }
         }
+        PointZ = null;
     }
 
     static uint lastX_, lastY_;

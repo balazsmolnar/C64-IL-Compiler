@@ -7,10 +7,12 @@ namespace Demo;
 // size/complexity of a full game. For the Hunchback game (previously here),
 // see the Hunchback/ project.
 //
-// Two demos taking turns, about 25 seconds each: a wireframe globe
-// (RotatingSphere.cs, hi-res) and a solid cube (RotatingCube.cs,
-// multicolor), both spinning and bouncing, double buffered. Switching sets
-// the other screen mode (which clears both buffers) and restarts the demo.
+// Four 3D demos taking turns, about 25 seconds each, all on light blue and
+// double buffered: a wireframe globe (RotatingSphere.cs, hi-res), a solid
+// cube (RotatingCube.cs, multicolor), a flat-shaded icosahedron
+// (Icosahedron.cs, multicolor) and a warp-speed starfield (Starfield.cs,
+// hi-res). Switching sets the screen mode again (which clears both
+// buffers) and restarts the demo.
 class Program
 {
     // The KERNAL's jiffy clock ($A0-$A2, 60 ticks a second) keeps running:
@@ -25,38 +27,70 @@ class Program
         // see OpNewObj) and set up via Init().
         var cube = new RotatingCube();
         cube.Init();
-        RotatingSphere.Init();
-        // Both on light blue, border included.
+        // The others build their tables when their turn starts and drop
+        // them when it ends: the heap (about 2 KB in the double-buffered
+        // layout) holds one demo's tables at a time. The heap only gets
+        // freed space back when it is compacted, which GC.Collect does.
         C64.Screen.SetBorderColor(Colors.LightBlue);
         for (;;)
         {
-            // White lines (set pixels) on light blue, in both buffers'
-            // matrices.
-            C64.Screen.SetScreenMode(ScreenMode.Bitmap);
-            C64.Screen.SetBitmapColors(0x1E);
+            HiRes();
             RotatingSphere.Start();
-            uint start = C64.GetMemory(JiffyMiddle, 0);
+            uint start = Now();
             while (Running(start))
                 RotatingSphere.Step();
+            RotatingSphere.End();
+            GC.Collect();
 
-            C64.Screen.SetScreenMode(ScreenMode.MultiColor);
-            C64.Screen.SetBackgroundColor(Colors.LightBlue);
-            // MatrixHigh=White(1), MatrixLow=Red(2) -- two of the cube's
-            // three axis-pair face colors (RotatingCube.ColorX/Y/Z); the
-            // third (ColorRam, Green) is filled below.
-            C64.Screen.SetBitmapColors(0x12);
-            // ColorRam ($D800, 1000 cells, one nibble each; FillMemory maxes
-            // at 256 bytes/call, hence 4 calls) -- LightGreen for the Z faces.
-            C64.FillMemory(0xD800UL, 0x0D, 250);
-            C64.FillMemory(0xD800UL + 250UL, 0x0D, 250);
-            C64.FillMemory(0xD800UL + 500UL, 0x0D, 250);
-            C64.FillMemory(0xD800UL + 750UL, 0x0D, 250);
+            // MatrixHigh=White(1), MatrixLow=Red(2), ColorRam=LightGreen:
+            // the cube's three axis-pair face colors (RotatingCube.ColorX/Y/Z).
+            MultiColor(0x12, 0x0D);
             cube.Start();
-            start = C64.GetMemory(JiffyMiddle, 0);
+            start = Now();
             while (Running(start))
                 cube.Step();
+
+            // Yellow, orange and brown: the icosahedron's three shades.
+            MultiColor(0x78, 0x09);
+            Icosahedron.Start();
+            start = Now();
+            while (Running(start))
+                Icosahedron.Step();
+            Icosahedron.End();
+            GC.Collect();
+
+            HiRes();
+            Starfield.Start();
+            start = Now();
+            while (Running(start))
+                Starfield.Step();
+            Starfield.End();
+            GC.Collect();
         }
     }
 
-    static bool Running(uint start) => ((C64.GetMemory(JiffyMiddle, 0) - start) & 0xFF) < TurnTicks;
+    // White lines (set pixels) on light blue, in both buffers' matrices.
+    static void HiRes()
+    {
+        C64.Screen.SetScreenMode(ScreenMode.Bitmap);
+        C64.Screen.SetBitmapColors(0x1E);
+    }
+
+    // matrix: MatrixHigh/MatrixLow colors (high/low nibble); colorRam: the
+    // ColorRam color, in all of $D800 (1000 cells, one nibble each;
+    // FillMemory maxes at 256 bytes a call, hence 4 calls).
+    static void MultiColor(uint matrix, uint colorRam)
+    {
+        C64.Screen.SetScreenMode(ScreenMode.MultiColor);
+        C64.Screen.SetBackgroundColor(Colors.LightBlue);
+        C64.Screen.SetBitmapColors(matrix);
+        C64.FillMemory(0xD800UL, colorRam, 250);
+        C64.FillMemory(0xD800UL + 250UL, colorRam, 250);
+        C64.FillMemory(0xD800UL + 500UL, colorRam, 250);
+        C64.FillMemory(0xD800UL + 750UL, colorRam, 250);
+    }
+
+    static uint Now() => C64.GetMemory(JiffyMiddle, 0);
+
+    static bool Running(uint start) => ((Now() - start) & 0xFF) < TurnTicks;
 }

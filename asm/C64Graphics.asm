@@ -772,7 +772,27 @@ Graphics_SpanEdges:
     sec
     sbc zp_gfx_sy
     sta zp_gfx_span_count
+.if Flag_Screen_DrawTrapezoid
+    jmp Graphics_SpanEdges_Masks
 
+; The same, for x0 and x1 both under 256 (their high bytes are not read):
+; the trapezoid's narrow row loop.
+Graphics_SpanEdges8:
+    lda zp_gfx_x_low
+    lsr
+    lsr
+    lsr
+    sta zp_gfx_sy
+    lda zp_gfx_endx_low
+    lsr
+    lsr
+    lsr
+    sec
+    sbc zp_gfx_sy
+    sta zp_gfx_span_count
+.endif
+
+Graphics_SpanEdges_Masks:
     lda zp_gfx_x_low                   ; first byte's mask
     and graphics_span_head_and
     tax
@@ -1762,23 +1782,121 @@ Graphics_NormalizeTrapezoidCoords_Ok:
 ; per-row DDA error accumulator folds the remainder in without any further
 ; division (same idea as Graphics_DrawLine's Bresenham error term, just
 ; between rows instead of between pixels). The step is kept signed (negated
-; for an edge moving left) and so is the remainder's extra pixel (+1 or -1,
-; from the sign byte $00/$FF), so a row adds without branching on the
-; direction. The row itself is filled via Graphics_SpanEdges/SpanRow, the
-; same byte-level span fill as HLine_Core/FillRect_Core, with the fill set up
-; once (Graphics_SpanFillSetup) and the row's address stepped down a
-; scanline (graphics_trap_row, x = 0) instead of computed afresh.
+; for an edge moving left), and so is the step with the remainder's extra
+; pixel (+1 or -1) added, so a row adds one or the other without branching
+; on the direction. The error is kept biased by 256 - height, so that
+; "error + rem >= height" is the carry out of one add. The row itself is
+; filled via Graphics_SpanEdges/SpanRow, the same byte-level span fill as
+; HLine_Core/FillRect_Core, with the fill set up once
+; (Graphics_SpanFillSetup) and the row's address stepped down a scanline
+; (graphics_trap_row, x = 0) instead of computed afresh.
+;
+; A shape whose four x are all under 256 (every x it reaches is between
+; them) runs a narrow copy of the row loop: 8-bit edges and span ends.
 ;
 ; Destroys A, X, Y and every zp_gfx_* register except zp_gfx_on/zp_gfx_color.
+; The row loop: wide = 0 for x under 256 (the high bytes stay 0 and are not
+; touched), 1 for the full 16 bits.
+graphics_trap_rows .macro wide
+RowLoop:
+.if \wide
+    jsr Graphics_SpanEdges
+.else
+    jsr Graphics_SpanEdges8
+.endif
+    lda zp_gfx_x_low                  ; the span's first byte: the row + (x & ~7)
+    and #$F8
+    clc
+    adc graphics_trap_row
+    sta zp_gfx_ptr_low
+    lda graphics_trap_row+1
+.if \wide
+    adc zp_gfx_x_high
+.else
+    adc #0
+.endif
+    sta zp_gfx_ptr_high
+    jsr Graphics_SpanRow
+    lda zp_gfx_y
+    cmp zp_gfx_endy
+    beq Done
+    inc zp_gfx_y
+
+    ; --- the next row: +1 within a cell, +313 (320-7) into the next cell
+    ; row, of which the inc did 1. A row at x = 0 is the bitmap (page
+    ; aligned) + 320 * cell row + 0..7: its low byte is 64n + 0..7, never
+    ; $FF, so the inc never carries ---
+    inc graphics_trap_row
+    lda graphics_trap_row
+    and #7
+    bne RowDone
+    lda graphics_trap_row
+    clc
+    adc #<312
+    sta graphics_trap_row
+    lda graphics_trap_row+1
+    adc #>312
+    sta graphics_trap_row+1
+RowDone:
+    #graphics_trap_edge zp_gfx_x_low, zp_gfx_x_high, zp_gfx_trap_left_error, zp_gfx_trap_left_rem, zp_gfx_trap_left_step_low, zp_gfx_trap_left_step_high, graphics_trap_left_stepx, \wide
+    #graphics_trap_edge zp_gfx_endx_low, zp_gfx_endx_high, zp_gfx_trap_right_error, zp_gfx_trap_right_rem, zp_gfx_trap_right_step_low, zp_gfx_trap_right_step_high, graphics_trap_right_stepx, \wide
+    jmp RowLoop
+Done:
+    rts
+.endm
+
+; One edge's next row: x += step, or step with the extra pixel when the
+; error's add carries (error + rem >= height); then the error is re-biased.
+graphics_trap_edge .macro xlow, xhigh, error, rem, steplow, stephigh, stepx, wide
+    lda \error
+    clc
+    adc \rem
+    bcc NoExtra
+    adc graphics_trap_bias           ; carry set: + 256 - height
+    sta \error
+    clc
+    lda \xlow
+    adc \stepx
+    sta \xlow
+.if \wide
+    lda \xhigh
+    adc \stepx+1
+    sta \xhigh
+.endif
+    jmp Next
+NoExtra:
+    sta \error                       ; carry still clear
+    lda \xlow
+    adc \steplow
+    sta \xlow
+.if \wide
+    lda \xhigh
+    adc \stephigh
+    sta \xhigh
+.endif
+Next:
+.endm
+
 graphics_trap_row .word 0
+graphics_trap_left_stepx  .word 0  ; the steps with the extra pixel
+graphics_trap_right_stepx .word 0
+graphics_trap_bias  .byte 0        ; 255 - height: + carry, 256 - height
+graphics_trap_wide  .byte 0        ; an x of 256 or more: the 16-bit loop
 
 Graphics_Trapezoid_Core:
     jsr Graphics_NormalizeTrapezoidCoords
+    lda zp_gfx_x_high
+    ora zp_gfx_cx_high
+    ora zp_gfx_endx_high
+    ora zp_gfx_dx_high
+    sta graphics_trap_wide
 
     lda zp_gfx_endy                  ; height = y1 - y0, cached once: y
     sec                               ; itself becomes the row loop counter
     sbc zp_gfx_y                      ; below, so this can't be recomputed
     sta zp_gfx_trap_height            ; from y/endy partway through
+    eor #$FF
+    sta graphics_trap_bias
 
     ; --- left edge: delta = x1Left(endx) - x0Left(x), into zp_param2 ---
     ldx #0                            ; sign: $00 right, $FF left
@@ -1804,11 +1922,22 @@ Graphics_Trapezoid_LeftPositive:
     jsr Graphics_Trapezoid_NegateParam2
 +   lda zp_param2_low
     sta zp_gfx_trap_left_step_low
+    ldx zp_gfx_trap_left_sign          ; + the extra pixel: $0001 or $FFFF
+    txa
+    ora #1
+    clc
+    adc zp_param2_low
+    sta graphics_trap_left_stepx
     lda zp_param2_high
     sta zp_gfx_trap_left_step_high
+    txa
+    adc zp_param2_high
+    sta graphics_trap_left_stepx+1
     lda zp_param0_low
     sta zp_gfx_trap_left_rem
-    lda #0
+    lda graphics_trap_bias              ; error 0, biased
+    clc
+    adc #1
     sta zp_gfx_trap_left_error
 
     ; --- move x0Right (cx) into endx: row-0 starting value for the right edge ---
@@ -1841,11 +1970,22 @@ Graphics_Trapezoid_RightPositive:
     jsr Graphics_Trapezoid_NegateParam2
 +   lda zp_param2_low
     sta zp_gfx_trap_right_step_low
+    ldx zp_gfx_trap_right_sign          ; + the extra pixel: $0001 or $FFFF
+    txa
+    ora #1
+    clc
+    adc zp_param2_low
+    sta graphics_trap_right_stepx
     lda zp_param2_high
     sta zp_gfx_trap_right_step_high
+    txa
+    adc zp_param2_high
+    sta graphics_trap_right_stepx+1
     lda zp_param0_low
     sta zp_gfx_trap_right_rem
-    lda #0
+    lda graphics_trap_bias              ; error 0, biased
+    clc
+    adc #1
     sta zp_gfx_trap_right_error
 
     jsr Graphics_SpanFillSetup
@@ -1867,112 +2007,11 @@ Graphics_Trapezoid_RightPositive:
 .endif
     sta graphics_trap_row+1
 
-Graphics_Trapezoid_RowLoop:
-    jsr Graphics_SpanEdges
-    lda zp_gfx_x_low                  ; the span's first byte: the row + (x & ~7)
-    and #$F8
-    clc
-    adc graphics_trap_row
-    sta zp_gfx_ptr_low
-    lda graphics_trap_row+1
-    adc zp_gfx_x_high
-    sta zp_gfx_ptr_high
-    jsr Graphics_SpanRow
-    lda zp_gfx_y
-    cmp zp_gfx_endy
-    beq Graphics_Trapezoid_Done
-    inc zp_gfx_y
-
-    ; --- the next row: +1 within a cell, +313 (320-7) into the next cell row ---
-    lda graphics_trap_row
-    and #7
-    cmp #7
-    beq Graphics_Trapezoid_NextCell
-    inc graphics_trap_row
-    jmp Graphics_Trapezoid_RowDone
-Graphics_Trapezoid_NextCell:
-    lda graphics_trap_row
-    clc
-    adc #<313
-    sta graphics_trap_row
-    lda graphics_trap_row+1
-    adc #>313
-    sta graphics_trap_row+1
-Graphics_Trapezoid_RowDone:
-
-    ; --- step left edge's x (zp_gfx_x_low/high) by its signed step ---
-    lda zp_gfx_x_low
-    clc
-    adc zp_gfx_trap_left_step_low
-    sta zp_gfx_x_low
-    lda zp_gfx_x_high
-    adc zp_gfx_trap_left_step_high
-    sta zp_gfx_x_high
-    ; fold in the remainder: overflow (error+rem >= height) tested as
-    ; rem >= height-error (zp_gfx_mask as transient scratch -- free between
-    ; one row's SpanRow and the next row's SpanEdges) so the add itself
-    ; never needs to exceed a byte; the extra pixel is the sign byte ORed
-    ; with 1 (+1 or -1), its high byte the sign byte itself.
-    lda zp_gfx_trap_height
-    sec
-    sbc zp_gfx_trap_left_error
-    sta zp_gfx_mask
-    lda zp_gfx_trap_left_rem
-    cmp zp_gfx_mask
-    bcc Graphics_Trapezoid_LeftNoExtra
-    sbc zp_gfx_mask
-    sta zp_gfx_trap_left_error
-    lda zp_gfx_trap_left_sign
-    ora #1
-    clc
-    adc zp_gfx_x_low
-    sta zp_gfx_x_low
-    lda zp_gfx_trap_left_sign
-    adc zp_gfx_x_high
-    sta zp_gfx_x_high
-    jmp Graphics_Trapezoid_LeftExtraDone
-Graphics_Trapezoid_LeftNoExtra:
-    lda zp_gfx_trap_left_error
-    clc
-    adc zp_gfx_trap_left_rem
-    sta zp_gfx_trap_left_error
-Graphics_Trapezoid_LeftExtraDone:
-
-    ; --- step right edge's x (zp_gfx_endx_low/high), same shape ---
-    lda zp_gfx_endx_low
-    clc
-    adc zp_gfx_trap_right_step_low
-    sta zp_gfx_endx_low
-    lda zp_gfx_endx_high
-    adc zp_gfx_trap_right_step_high
-    sta zp_gfx_endx_high
-    lda zp_gfx_trap_height
-    sec
-    sbc zp_gfx_trap_right_error
-    sta zp_gfx_mask
-    lda zp_gfx_trap_right_rem
-    cmp zp_gfx_mask
-    bcc Graphics_Trapezoid_RightNoExtra
-    sbc zp_gfx_mask
-    sta zp_gfx_trap_right_error
-    lda zp_gfx_trap_right_sign
-    ora #1
-    clc
-    adc zp_gfx_endx_low
-    sta zp_gfx_endx_low
-    lda zp_gfx_trap_right_sign
-    adc zp_gfx_endx_high
-    sta zp_gfx_endx_high
-    jmp Graphics_Trapezoid_RowLoop
-Graphics_Trapezoid_RightNoExtra:
-    lda zp_gfx_trap_right_error
-    clc
-    adc zp_gfx_trap_right_rem
-    sta zp_gfx_trap_right_error
-    jmp Graphics_Trapezoid_RowLoop
-
-Graphics_Trapezoid_Done:
-    rts
+    lda graphics_trap_wide
+    bne Graphics_Trapezoid_Wide
+    #graphics_trap_rows 0
+Graphics_Trapezoid_Wide:
+    #graphics_trap_rows 1
 
 ; zp_param2 = -zp_param2 (16-bit).
 Graphics_Trapezoid_NegateParam2:

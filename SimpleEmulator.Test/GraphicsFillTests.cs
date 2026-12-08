@@ -914,6 +914,49 @@ Harness_Line
         }
     }
 
+    // Every x under 256: the row loop's narrow (8-bit) copy, including
+    // edges that run along x = 255 and steep edges whose step alone is
+    // most of a byte.
+    [Test]
+    public void Trapezoid_Narrow_Random_Match_Model_Both_Modes()
+    {
+        var random = new Random(91);
+        for (int i = 0; i < 100; i++)
+        {
+            bool multicolor = i % 2 == 1;
+            int y0 = random.Next(200), y1 = random.Next(200);
+            int a = random.Next(256), b = random.Next(256);
+            int x0Left = Math.Min(a, b), x0Right = Math.Max(a, b);
+            a = random.Next(256); b = random.Next(256);
+            int x1Left = Math.Min(a, b), x1Right = Math.Max(a, b);
+            bool on = random.Next(4) != 0;
+            int color = random.Next(4);
+            byte initial = (byte)(multicolor ? 0x1B : 0x55);
+            FillBitmap(initial);
+            SetMultiColor(multicolor);
+            RunTrapezoid(x0Left, x0Right, y0, x1Left, x1Right, y1, on, color);
+            AssertTrapezoid(x0Left, x0Right, y0, x1Left, x1Right, y1, on, color, multicolor, initial);
+        }
+    }
+
+    // Either side of the narrow loop's limit: x = 255 stays narrow, one x of
+    // 256 makes the whole shape wide.
+    [TestCase(0, 255, 0, 255, 255, 199)]
+    [TestCase(255, 255, 3, 0, 255, 150)]
+    [TestCase(0, 255, 10, 0, 256, 60)]
+    [TestCase(250, 256, 0, 0, 5, 199)]
+    [TestCase(1, 254, 199, 128, 129, 0)]
+    public void Trapezoid_At_The_Byte_Limit_Matches_Model(int x0L, int x0R, int y0, int x1L, int x1R, int y1)
+    {
+        foreach (var multicolor in new[] { false, true })
+        {
+            FillBitmap(0);
+            SetMultiColor(multicolor);
+            RunTrapezoid(x0L, x0R, y0, x1L, x1R, y1, true, 3);
+            AssertTrapezoid(x0L, x0R, y0, x1L, x1R, y1, true, 3, multicolor, 0);
+        }
+    }
+
     [Test]
     public void Trapezoid_Degenerate_Shapes_Match_Model()
     {

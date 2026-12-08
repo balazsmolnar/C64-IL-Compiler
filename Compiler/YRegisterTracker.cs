@@ -40,7 +40,7 @@ class YRegisterTracker
         "conv_16_8", "conv_8_16", "conv_i8_16", "copy_int16_const", "copy_int8_const",
         "dec_var", "dec_var_zp", "inc_var", "inc_var_zp", "init_var_zp", "deref",
         "ldlen", "ldlen16",
-        "mul_shift_const16", "mul_shift_const8", "div_shift_const16", "div_shift_const8",
+        "mul_shift_const16", "mul_shift_const8", "div_shift_const16", "div_shift_const8", "sar_shift_const8", "sar_shift_const16",
         // jsr Multiply8/Multiply16 (asm/helper/division.asm): A, X and
         // zp_param0..2 only.
         "mul8", "mul8_tail", "mul16", "mul16_tail",
@@ -50,7 +50,7 @@ class YRegisterTracker
         "and8_tail", "or8_tail", "xor8_tail", "and16_tail", "or16_tail", "xor16_tail",
         "and8_const", "or8_const", "xor8_const", "and8_const_tail", "or8_const_tail", "xor8_const_tail",
         "and16_const", "or16_const", "xor16_const",
-        "shift_left8", "shift_right8",
+        "shift_left8", "shift_right8", "shift_right_signed8",
         "stack_duplicate8", "stack_pop", "stack_pop16", "stack_pop_n", "stack_pull_int", "stack_pull_int16", "stack_pull_int8", "stack_pull_int_a",
         "stack_pull_int_ref", "stack_pull_int_x", "stack_pull_pointer",
         "stack_push_int", "stack_push_int16", "stack_push_int8", "stack_push_int_a", "stack_push_int_x",

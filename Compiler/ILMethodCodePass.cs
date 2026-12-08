@@ -81,11 +81,14 @@ class ILMethodCodePass : ICompilerMethodPass
 
             // Checked before the lookup: CommandMap.Get throws a bare
             // KeyNotFoundException for anything it doesn't know.
-            if (!CommandMap.Supported(opCode))
+            // (Element addresses get a placeholder: ElementAddressSupport
+            // below keeps the compound-assignment pattern, reports the rest.)
+            bool address = ElementAddressSupport.Handles(opCode);
+            if (!address && !CommandMap.Supported(opCode))
                 throw UnsupportedInstructions.For(opCode);
 
-            operation.Operation = CommandMap.Get(operation.OpCode);
-            var op = CommandMap.Get(opCode);
+            var op = address ? ElementAddressSupport.Placeholder(opCode) : CommandMap.Get(opCode);
+            operation.Operation = op;
             int parameter = 0;
             if (op.ParameterSize == 1)
                 parameter = input[index++];
@@ -129,6 +132,7 @@ class ILMethodCodePass : ICompilerMethodPass
         // Spans of a collection expression's `..` (SpreadSupport) go before
         // any parameter is converted: their constructors are not resolvable.
         SpreadSupport.Rewrite(context, lines);
+        ElementAddressSupport.Rewrite(context, lines);
 
         foreach (var operation in lines)
         {

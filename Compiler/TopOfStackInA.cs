@@ -66,6 +66,7 @@ static class TopOfStackInA
         ["xor8_const"] = v => !IsByte(v, 0), ["xor8_const_tail"] = v => !IsByte(v, 0),
         // A shift by 0 is just pull + push.
         ["mul_shift_const8"] = ShiftsAtLeastOnce, ["div_shift_const8"] = ShiftsAtLeastOnce,
+        ["sar_shift_const8"] = ShiftsAtLeastOnce, ["sar_shift_const16"] = Always,
         ["rem_mask8"] = Always, ["not8"] = Always, ["negate8"] = Always,
         // Final push through stack_push_var (lda).
         ["add16"] = Always, ["add16_tail"] = Always, ["sub16"] = Always, ["sub16_tail"] = Always,
@@ -100,6 +101,7 @@ static class TopOfStackInA
             "add8", "sub8", "mul8", "and8", "or8", "xor8", "and8_const", "or8_const", "xor8_const",
             "add16", "sub16", "mul16", "and16", "or16", "xor16", "arith16_stack",
             "mul_shift_const8", "div_shift_const8", "mul_shift_const16", "div_shift_const16",
+            "sar_shift_const8", "sar_shift_const16",
             "div_const8", "rem_const8", "div_const16", "rem_const16", "rem_mask8", "rem_mask16",
             "not8", "negate8", "not16", "negate16", "conv_8_16", "conv_i8_16", "conv_16_8",
             "compareEqual8", "compareEqual_const8", "compareEqual16",

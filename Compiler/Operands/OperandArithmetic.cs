@@ -54,13 +54,27 @@ class OpArithmetic2 : OpBase
 // Shl/Shr/Shr_un: unlike the other binary operations the two operands differ
 // (the shift count is an int whatever the value is), and the result has the
 // value's type. An 8-bit value shifts by any count (#shift_left8/
-// #shift_right8); a 16-bit one only by a constant, as ILMethodMulConstOptimizer
-// rewrites it (x << n to #mul_shift_const16, ulong >> n to
-// #div_shift_const16). What is left at emit is reported.
+// #shift_right8, #shift_right_signed8); a 16-bit one only by a constant, as
+// ILMethodMulConstOptimizer rewrites it (x << n to #mul_shift_const16,
+// ulong >> n to #div_shift_const16, long >> n to #sar_shift_const16). What
+// is left at emit is reported.
+//
+// Roslyn emits shr for every signed shift, and also for byte >> n (a byte
+// is promoted to int first): a byte is never negative, so only an int,
+// sbyte or long value shifts arithmetically (the sign copied in).
 class OpShift : OpArithmetic2
 {
     public OpShift(string command) : base(command)
     {
+    }
+
+    // The shift line's result (StackContent after it) has the value's type.
+    public static bool IsSignedShift(ILOperation operation)
+    {
+        if (operation.OpCode != ILOpCode.Shr || operation.StackContent == null || operation.StackContent.Count == 0)
+            return false;
+        var type = operation.StackContent[^1];
+        return type == typeof(int) || type == typeof(sbyte) || type == typeof(long);
     }
 
     public override void SetStackContent(CompilerMethodContext context, ILOperation operation)
@@ -78,10 +92,10 @@ class OpShift : OpArithmetic2
         // (An optimized-away line is still rendered, as a comment.)
         if (!operation.Optimized && operation.StackContent.Last().GetStorageBytes() != 1)
             throw new UnsupportedFeatureException(DiagnosticCodes.UnsupportedInstruction,
-                operation.OpCode == ILOpCode.Shr
-                    ? "A right shift of a signed 16-bit value (long) is not supported."
-                    : "A shift of a 16-bit value (long/ulong) by a variable amount is not supported.",
-                "Shift by a constant (a ulong for >>), or multiply/divide by a power of two.");
+                "A shift of a 16-bit value (long/ulong) by a variable amount is not supported.",
+                "Shift by a constant, or multiply/divide by a power of two.");
+        if (!operation.Optimized && IsSignedShift(operation))
+            return "#shift_right_signed8";
         return base.Emit(context, operation);
     }
 }

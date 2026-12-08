@@ -245,7 +245,16 @@ mul_shift_const8 .macro shift
 mul_shift_const16 .macro shift
     #stack_pull_int zp_param1_low
     #stack_pull_int zp_param1_high
-    .if \shift >= 6
+    .if \shift >= 8
+    ; x << (8 + n): the low byte, shifted n more, becomes the high byte.
+    lda zp_param1_low
+    .rept \shift - 8
+        asl
+    .next
+    #stack_push_int_a
+    lda #0
+    #stack_push_tos
+    .elsif \shift >= 6
     ; x << 6 or 7 = (x << 8) >> (8 - shift): the three bytes x_high, x_low,
     ; 0 shifted right twice or once; the result is the lower two. (Fewer
     ; bytes from 6 on than 4 for every asl/rol pair.)
@@ -390,6 +399,47 @@ div_shift_const8 .macro shift
     .next
     .endif
     #stack_push_tos
+.endm
+
+; x >> n of a signed value (int, sbyte, long: Shr), by a constant: an
+; arithmetic shift, the sign bit copied in from the left (cmp #$80 sets C to
+; it), so a negative value stays negative (-8 >> 1 = -4). ILMethodMulConstOptimizer.
+sar_shift_const8 .macro shift
+    #stack_pull_int_a
+    .rept \shift
+        cmp #$80
+        ror
+    .next
+    #stack_push_tos
+.endm
+
+sar_shift_const16 .macro shift
+    #stack_pull_int zp_param1_low
+    #stack_pull_int zp_param1_high
+    lda zp_param1_high
+    .if \shift >= 8
+    ; The high byte, shifted n - 8 more, is the low byte; the high byte is
+    ; the sign: asl moves it into C, and 0 + $ff + C is 0 for a negative
+    ; value, $ff otherwise, inverted by the eor.
+    .rept \shift - 8
+        cmp #$80
+        ror
+    .next
+    sta zp_param1_low
+    lda zp_param1_high
+    asl
+    lda #0
+    adc #$ff
+    eor #$ff
+    .else
+    .rept \shift
+        cmp #$80
+        ror
+        ror zp_param1_low
+    .next
+    .endif
+    #stack_push_int_a
+    #stack_push_var zp_param1_low
 .endm
 
 div_shift_const16 .macro shift
@@ -691,14 +741,18 @@ compareEqual_const8 .macro value
         #stack_push_tos
 .endm
 
+; x << n / x >> n by a count only known at run time. A count of 0 leaves
+; the value as it is (the loop would otherwise run 256 times).
 shift_left8 .macro 
 
     #stack_pull_int_x
     #stack_pull_int_a
-    
+    cpx #0
+    beq +
 -   asl
     dex
     bne -
++
     #stack_push_int_a
 .endm
 
@@ -706,10 +760,27 @@ shift_right8 .macro
 
     #stack_pull_int_x
     #stack_pull_int_a
-    
+    cpx #0
+    beq +
 -   lsr
     dex
     bne -
++
+    #stack_push_int_a
+.endm
+
+; The same for a signed value (int, sbyte): an arithmetic shift.
+shift_right_signed8 .macro
+
+    #stack_pull_int_x
+    #stack_pull_int_a
+    cpx #0
+    beq +
+-   cmp #$80
+    ror
+    dex
+    bne -
++
     #stack_push_int_a
 .endm
 

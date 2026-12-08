@@ -113,8 +113,8 @@ class Program
         AssertReports(output, "C64001", "type test ('is' or 'as')", "virtual method");
     }
 
-    // A 16-bit value shifts only by a constant (and >> only unsigned): what
-    // ILMethodMulConstOptimizer cannot rewrite is reported, not crashed on.
+    // A 16-bit value shifts only by a constant: what ILMethodMulConstOptimizer
+    // cannot rewrite is reported, not crashed on.
     [Test]
     public void Variable_16_Bit_Shift_Is_Rejected()
     {
@@ -123,10 +123,24 @@ class Program
     }
 
     [Test]
-    public void Signed_16_Bit_Right_Shift_Is_Rejected()
+    public void Constant_16_Bit_Shifts_Compile()
     {
-        var output = Errors("", "long a = -1000; return (uint)(a >> 3);");
-        AssertReports(output, "C64001", "signed 16-bit value", "Shift by a constant");
+        Compiles("", "long a = -1000; ulong b = 3; return (uint)((a >> 3) + (long)(b << 9));");
+    }
+
+    // a[i] += x takes the element's address, which only that pattern
+    // supports (ElementAddressSupport); a ref to an element is reported.
+    [Test]
+    public void Compound_Assignment_To_An_Element_Compiles()
+    {
+        Compiles("", "uint[] a = { 1, 2 }; a[1] += 5; a[0]++; a[1] -= a[0]; return a[1];");
+    }
+
+    [Test]
+    public void Ref_To_An_Element_Is_Rejected()
+    {
+        var output = Errors("class H { public static uint[] A = { 1 }; public static uint Get(in uint x) => x; }", "return H.Get(in H.A[0]);");
+        AssertReports(output, "C64001", "address of an array element");
     }
 
     // An array is at most 255 bytes (ArrayLimits).

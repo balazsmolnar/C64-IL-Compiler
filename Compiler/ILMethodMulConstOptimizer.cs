@@ -60,8 +60,8 @@ class ILMethodMulConstOptimizer : PeepholeOptimizerPass
 
         // x << n / x >> n by a constant 1..7 (8-bit values): an unrolled
         // shift instead of #shift_left8/#shift_right8's counted loop (which
-        // also pushes and pulls the count). Shr shifts logically like
-        // #shift_right8 always has.
+        // also pushes and pulls the count). A signed value (OpShift.
+        // IsSignedShift) shifts right arithmetically, the rest logically.
         new PeepholeRule(
             (ctx, w) => new OpArithmetic2("#mul_shift_const"),
             l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 7,
@@ -72,12 +72,35 @@ class ILMethodMulConstOptimizer : PeepholeOptimizerPass
         new PeepholeRule(
             (ctx, w) => new OpArithmetic2("#div_shift_const"),
             l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 7,
-            l => (l.OpCode == ILOpCode.Shr || l.OpCode == ILOpCode.Shr_un) && string.IsNullOrEmpty(l.Label) && IsNarrowResult(l))
+            l => (l.OpCode == ILOpCode.Shr || l.OpCode == ILOpCode.Shr_un) && string.IsNullOrEmpty(l.Label) && IsNarrowResult(l) && !OpShift.IsSignedShift(l))
+            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
+            .AllowInlinedWindows(),
+
+        new PeepholeRule(
+            (ctx, w) => new OpArithmetic2("#sar_shift_const"),
+            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 7,
+            l => string.IsNullOrEmpty(l.Label) && IsNarrowResult(l) && OpShift.IsSignedShift(l))
+            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
+            .AllowInlinedWindows(),
+
+        // 16-bit x << n by a constant 1..15.
+        new PeepholeRule(
+            (ctx, w) => new OpArithmetic2("#mul_shift_const"),
+            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,
+            l => l.OpCode == ILOpCode.Shl && string.IsNullOrEmpty(l.Label) && IsWideResult(l))
+            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
+            .AllowInlinedWindows(),
+
+        // long >> n by a constant 1..15: an arithmetic shift.
+        new PeepholeRule(
+            (ctx, w) => new OpArithmetic2("#sar_shift_const"),
+            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,
+            l => string.IsNullOrEmpty(l.Label) && IsWideResult(l) && OpShift.IsSignedShift(l))
             .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
             .AllowInlinedWindows(),
 
         // ulong >> n by a constant 1..15: the same as / 2^n. Shr_un only:
-        // a signed long needs an arithmetic shift, which this isn't.
+        // a signed long shifts arithmetically (above).
         new PeepholeRule(
             (ctx, w) => new OpArithmetic2("#div_shift_const"),
             l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,

@@ -54,7 +54,7 @@ if (-not $NoBuild) {
     $out | Where-Object { $_ -match '^(Data|Gap):' }
 }
 
-# The disk image when the deck has files on the disk (disk.txt), else the .prg.
+# The disk image when the build made one (a scene that loads from the disk), else the .prg.
 $image = if (Test-Path "$Root\prg\presentation.d64") { "$Root\prg\presentation.d64" } else { "$Root\prg\presentation.prg" }
 $driveArgs = switch ($Drive) {
     'True'    { @('-drive8truedrive') }

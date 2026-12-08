@@ -68,10 +68,16 @@ if "%QUIET%"=="1" (
 if errorlevel 1 exit /b %errorlevel%
 
 rem A disk.txt in the project directory (the caller's cwd) lists data files
-rem for C64.Disk.Load: then the program and those files also go onto
-rem <prgDir>\<prgName>.d64 (see tools\make-d64.ps1), and --run starts that.
+rem for C64.Disk.Load: when the program really calls it (Disk_Load is linked
+rem only then, so it is in the labels), the program and those files also go
+rem onto <prgDir>\<prgName>.d64 (see tools\make-d64.ps1), and --run starts
+rem that. Otherwise only the .prg, and an old .d64 is deleted so that nothing
+rem starts a stale one.
 set "RUN_IMAGE=%PRG_DIR%\%PRG_NAME%.prg"
-if exist "disk.txt" (
+set "USES_DISK=0"
+if exist "disk.txt" findstr /e /c:" .Disk_Load" "%PRG_DIR%\%PRG_NAME%.labels" >nul && set "USES_DISK=1"
+if "%USES_DISK%"=="0" if exist "%PRG_DIR%\%PRG_NAME%.d64" del "%PRG_DIR%\%PRG_NAME%.d64"
+if "%USES_DISK%"=="1" (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0make-d64.ps1" -Prg "%PRG_DIR%\%PRG_NAME%.prg" -Manifest "disk.txt" -Out "%PRG_DIR%\%PRG_NAME%.d64"
     if errorlevel 1 exit /b 1
     set "RUN_IMAGE=%PRG_DIR%\%PRG_NAME%.d64"

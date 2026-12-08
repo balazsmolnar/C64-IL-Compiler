@@ -1,6 +1,8 @@
 # Files on the deck's disk, next to the program (tools/make-d64.ps1 puts them
 # on prg\presentation.d64). Loaded with C64.Disk.Load, see art/ArtDisk.cs --
-# only by the art, disk and gallery scenes: the deck itself needs no disk.
+# only by the art, disk and gallery scenes: the deck itself needs no disk,
+# so its build makes only the .prg (tools/compile-and-assemble.bat makes the
+# .d64 only when Disk_Load is linked).
 # Made by art/presentation_art.py.
 #
 # name on disk   host file

@@ -157,6 +157,10 @@ class Program
                         new ILStringInterpolationPass(),
                     },
                     new ICompilerMethodPass[] {
+                        // First: it reads raw ldc/stloc/br/ldloc/b<cc> lines,
+                        // before ILMethodSetVariableOptimizer and the branch
+                        // fusions below claim them.
+                        new ILMethodLoopEntryOptimizer(),
                         new ILMethodIncOptimizer(),
                         new ILMethodDecOptimizer(),
                         // ILFieldIncrementOptimizer's 6-line "this.field++" pattern strictly

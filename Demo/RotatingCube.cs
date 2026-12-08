@@ -290,23 +290,23 @@ class RotatingCube
         bool zp = cz_ < -FaceTolerance;   // +Z face (v4,v5,v6,v7)
         bool zn = cz_ > FaceTolerance;    // -Z face (v0,v1,v2,v3)
 
-        if (visZn_) FillFace(pvx0_, pvy0_, pvx1_, pvy1_, pvx2_, pvy2_, pvx3_, pvy3_, false, ColorZ);
-        if (zn) FillFace(nx0, ny0, nx1, ny1, nx2, ny2, nx3, ny3, true, ColorZ);
+        if (visZn_) C64.Screen.FillQuad(pvx0_, pvy0_, pvx1_, pvy1_, pvx2_, pvy2_, pvx3_, pvy3_, false, ColorZ);
+        if (zn) C64.Screen.FillQuad(nx0, ny0, nx1, ny1, nx2, ny2, nx3, ny3, true, ColorZ);
         visZn_ = zn;
-        if (visZp_) FillFace(pvx4_, pvy4_, pvx5_, pvy5_, pvx6_, pvy6_, pvx7_, pvy7_, false, ColorZ);
-        if (zp) FillFace(nx4, ny4, nx5, ny5, nx6, ny6, nx7, ny7, true, ColorZ);
+        if (visZp_) C64.Screen.FillQuad(pvx4_, pvy4_, pvx5_, pvy5_, pvx6_, pvy6_, pvx7_, pvy7_, false, ColorZ);
+        if (zp) C64.Screen.FillQuad(nx4, ny4, nx5, ny5, nx6, ny6, nx7, ny7, true, ColorZ);
         visZp_ = zp;
-        if (visYn_) FillFace(pvx0_, pvy0_, pvx1_, pvy1_, pvx5_, pvy5_, pvx4_, pvy4_, false, ColorY);
-        if (yn) FillFace(nx0, ny0, nx1, ny1, nx5, ny5, nx4, ny4, true, ColorY);
+        if (visYn_) C64.Screen.FillQuad(pvx0_, pvy0_, pvx1_, pvy1_, pvx5_, pvy5_, pvx4_, pvy4_, false, ColorY);
+        if (yn) C64.Screen.FillQuad(nx0, ny0, nx1, ny1, nx5, ny5, nx4, ny4, true, ColorY);
         visYn_ = yn;
-        if (visYp_) FillFace(pvx2_, pvy2_, pvx3_, pvy3_, pvx7_, pvy7_, pvx6_, pvy6_, false, ColorY);
-        if (yp) FillFace(nx2, ny2, nx3, ny3, nx7, ny7, nx6, ny6, true, ColorY);
+        if (visYp_) C64.Screen.FillQuad(pvx2_, pvy2_, pvx3_, pvy3_, pvx7_, pvy7_, pvx6_, pvy6_, false, ColorY);
+        if (yp) C64.Screen.FillQuad(nx2, ny2, nx3, ny3, nx7, ny7, nx6, ny6, true, ColorY);
         visYp_ = yp;
-        if (visXp_) FillFace(pvx1_, pvy1_, pvx2_, pvy2_, pvx6_, pvy6_, pvx5_, pvy5_, false, ColorX);
-        if (xp) FillFace(nx1, ny1, nx2, ny2, nx6, ny6, nx5, ny5, true, ColorX);
+        if (visXp_) C64.Screen.FillQuad(pvx1_, pvy1_, pvx2_, pvy2_, pvx6_, pvy6_, pvx5_, pvy5_, false, ColorX);
+        if (xp) C64.Screen.FillQuad(nx1, ny1, nx2, ny2, nx6, ny6, nx5, ny5, true, ColorX);
         visXp_ = xp;
-        if (visXn_) FillFace(pvx3_, pvy3_, pvx0_, pvy0_, pvx4_, pvy4_, pvx7_, pvy7_, false, ColorX);
-        if (xn) FillFace(nx3, ny3, nx0, ny0, nx4, ny4, nx7, ny7, true, ColorX);
+        if (visXn_) C64.Screen.FillQuad(pvx3_, pvy3_, pvx0_, pvy0_, pvx4_, pvy4_, pvx7_, pvy7_, false, ColorX);
+        if (xn) C64.Screen.FillQuad(nx3, ny3, nx0, ny0, nx4, ny4, nx7, ny7, true, ColorX);
         visXn_ = xn;
     }
 
@@ -334,12 +334,12 @@ class RotatingCube
             EraseOldFrame();
 
         // Draw the new frame.
-        if (zn) FillFace(nx0, ny0, nx1, ny1, nx2, ny2, nx3, ny3, true, ColorZ);
-        if (zp) FillFace(nx4, ny4, nx5, ny5, nx6, ny6, nx7, ny7, true, ColorZ);
-        if (yn) FillFace(nx0, ny0, nx1, ny1, nx5, ny5, nx4, ny4, true, ColorY);
-        if (yp) FillFace(nx2, ny2, nx3, ny3, nx7, ny7, nx6, ny6, true, ColorY);
-        if (xp) FillFace(nx1, ny1, nx2, ny2, nx6, ny6, nx5, ny5, true, ColorX);
-        if (xn) FillFace(nx3, ny3, nx0, ny0, nx4, ny4, nx7, ny7, true, ColorX);
+        if (zn) C64.Screen.FillQuad(nx0, ny0, nx1, ny1, nx2, ny2, nx3, ny3, true, ColorZ);
+        if (zp) C64.Screen.FillQuad(nx4, ny4, nx5, ny5, nx6, ny6, nx7, ny7, true, ColorZ);
+        if (yn) C64.Screen.FillQuad(nx0, ny0, nx1, ny1, nx5, ny5, nx4, ny4, true, ColorY);
+        if (yp) C64.Screen.FillQuad(nx2, ny2, nx3, ny3, nx7, ny7, nx6, ny6, true, ColorY);
+        if (xp) C64.Screen.FillQuad(nx1, ny1, nx2, ny2, nx6, ny6, nx5, ny5, true, ColorX);
+        if (xn) C64.Screen.FillQuad(nx3, ny3, nx0, ny0, nx4, ny4, nx7, ny7, true, ColorX);
 
         // History: what was one frame back is now two back.
         ppvx0_ = pvx0_; ppvy0_ = pvy0_;
@@ -372,215 +372,4 @@ class RotatingCube
     static uint Max(uint a, uint b) => a > b ? a : b;
     static uint Min4(uint a, uint b, uint c, uint d) => Min(Min(a, b), Min(c, d));
     static uint Max4(uint a, uint b, uint c, uint d) => Max(Max(a, b), Max(c, d));
-
-    // ---------------------------------------------------------------------
-    // Solid face fill: a cube face projects to a convex quadrilateral,
-    // filled as 2-3 horizontal-banded trapezoids via Screen.DrawTrapezoid
-    // (on=false erases, matching DrawLine/DrawRectangle's own convention).
-    //
-    // The 4 vertices MUST be given in the face's own real cyclic order
-    // (consecutive parameters, and the last back to the first, are true
-    // polygon edges -- see each UpdateFaces*/UpdateFacesBuffered* call
-    // site's own comment for each face's order). An earlier version sorted
-    // the 4 vertices by y outright and assumed the top and bottom
-    // (min/max-y) vertices were always the quad's two OPPOSITE corners --
-    // true for a "roughly square" projection, but false whenever a face
-    // rotates through a near-edge-on view (which every face does twice per
-    // rotation): there, the projected quad becomes long and thin, and the
-    // top/bottom vertices can end up ADJACENT (sharing a real edge)
-    // instead. Sorting-by-y doesn't know the difference and produced a
-    // wrong shape whose erase call (computed the same wrong way, but from
-    // a slightly different rotation) didn't fully cover its own draw call,
-    // leaving permanent stripes behind as the cube kept turning -- this
-    // version instead finds the real top/bottom via the given order, so it
-    // always knows which case it's in.
-    // ---------------------------------------------------------------------
-
-    // The x of the line from (x0,y0) to (x1,y1) at row y (y0<=y<=y1 or
-    // y1<=y<=y0). Written with only non-negative subtractions (no signed
-    // type needed, matching this compiler's unsigned uint/ulong) --
-    // subtracts the smaller x from the larger for the magnitude, then
-    // re-applies the direction as a final add or subtract.
-    static ulong InterpolateX(ulong x0, ulong y0, ulong x1, ulong y1, ulong y)
-    {
-        if (y0 == y1)
-            return x0;
-        ulong loY = y0 < y1 ? y0 : y1;
-        ulong hiY = y0 < y1 ? y1 : y0;
-        ulong loX = y0 < y1 ? x0 : x1;
-        ulong hiX = y0 < y1 ? x1 : x0;
-        // Callers expect y within [loY,hiY] (a real convex polygon's chain
-        // is y-monotonic between its top and bottom), but this compiler's
-        // ulong is unsigned: a caller-side rounding slip that puts y even
-        // 1 outside that range would make (y-loY) underflow to a huge
-        // value instead of going negative, producing a wild x -- and from
-        // there a wild bitmap pointer that scribbles far past the bitmap
-        // (confirmed: this, not just the left>right span DrawTrapezoidSafe
-        // already guards against, is what actually produced the all-white
-        // hung screen/UNDEF-opcode crash before this clamp existed -- see
-        // git history). Clamping here costs nothing in the normal case and
-        // makes the function's own contract hold unconditionally.
-        y = y < loY ? loY : y > hiY ? hiY : y;   // reuse the parameter slot, not a new local
-        ulong dy = hiY - loY;
-        bool rising = loX < hiX;
-        ulong dx = rising ? hiX - loX : loX - hiX;
-        ulong offset = dx * (y - loY) / dy;
-        return rising ? loX + offset : loX - offset;
-    }
-
-    // Screen.DrawTrapezoid does NOT sort x0Left/x0Right or x1Left/x1Right
-    // itself (see its own doc comment -- they're directional, unlike
-    // DrawRectangle's symmetric corners), so a caller must guarantee
-    // left<=right at each row. FillFace below determines which side is
-    // left/right from the real geometry, but a
-    // face viewed near edge-on (twice per rotation) can make the shape
-    // thin enough that this compiler's truncating integer interpolation,
-    // computed independently at two different split rows, occasionally
-    // disagrees by a pixel on which side is which right at the crossover
-    // -- rare, but a real x0Left>x0Right there would make Graphics_
-    // SpanRow's row-byte-count computation wrap to a huge value and write
-    // far past the bitmap (confirmed: this is what an all-white, hung
-    // screen turned out to be before this wrapper existed -- see git
-    // history). Independently swapping each row's own pair here is always
-    // safe (it can only ever narrow-then-correct a wrong span, never
-    // change a valid one) and costs a handful of cycles next to
-    // DrawTrapezoid's own division-based setup.
-    static void DrawTrapezoidSafe(ulong x0Left, ulong x0Right, ulong y0, ulong x1Left, ulong x1Right, ulong y1, bool on, BitmapColorSource color)
-    {
-        ulong lo0 = x0Left < x0Right ? x0Left : x0Right;
-        ulong hi0 = x0Left < x0Right ? x0Right : x0Left;
-        ulong lo1 = x1Left < x1Right ? x1Left : x1Right;
-        ulong hi1 = x1Left < x1Right ? x1Right : x1Left;
-        C64.Screen.DrawTrapezoid(lo0, hi0, y0, lo1, hi1, y1, on, color);
-    }
-
-    // Fills (on=true) or erases (on=false) one convex quad face, given its
-    // 4 vertices in real cyclic order p0-p1-p2-p3-p0 (see the section
-    // comment above). Everything here is ulong, not uint -- this
-    // compiler's uint is only 8 bits (fine for the cube's own vertices,
-    // deliberately kept under 256, but NOT safe to mix with ulong in a
-    // comparison, per this codebase's own established caution around
-    // mixed uint/ulong arithmetic), so InterpolateX's ulong results never
-    // need converting back.
-    //
-    // Finds whichever of p0..p3 has the minimum y (ties broken by lowest
-    // index) and relabels starting there (t0=that vertex, t1/t2/t3 = 1/2/3
-    // steps further around the SAME cycle) -- a pure relabeling, not a
-    // sort, so t0's two real polygon neighbors are always t1 and t3, and
-    // t2 is always the opposite corner. Comparing t1.y/t2.y/t3.y against
-    // each other then finds the bottom (max y) among exactly those three
-    // real possibilities and picks one of two shapes:
-    //
-    //  - opposite (the usual case): bottom is t2, the corner opposite the
-    //    top; the other two (t1,t3, renamed left/right by an x-compare)
-    //    each connect to both top and bottom via one real edge -- 2
-    //    trapezoids if they share a row, 3 otherwise (down to the earlier
-    //    one, between the two -- where the earlier-ending side has
-    //    switched to its mid->bottom edge while the other is still
-    //    interpolated along its top->mid edge -- and down to the bottom).
-    //  - adjacent: bottom is t1 or t3, directly adjacent to the top (a
-    //    real edge connects them straight); the OTHER two vertices bend
-    //    through the long way around. Splits into up to 3 bands at the
-    //    two bend points, interpolating the direct edge's x at each.
-    //
-    // This is the same "one side constant/straight, other side bends
-    // partway down" shape DungeonView's own wall/door panels use, just
-    // with the bend points found at runtime instead of known ahead of
-    // time. Deliberately kept as ONE method (with the opposite/adjacent
-    // logic inline below, not split into separate FillFaceOpposite/
-    // FillFaceAdjacent helpers the way an early version had it) and
-    // reusing p0..p3 in place instead of separate t0..t3 locals: this
-    // compiler gives every program a fixed 256-byte locals stack (asm/
-    // helper/objectTables.asm), and the earlier, more deeply-nested
-    // shape (three custom-method frames deep, under Step's own already
-    // substantial 123-byte frame, each with its own copy of every
-    // coordinate as a separate parameter) silently overflowed it
-    // (confirmed: this, not a geometry bug, is what the all-white hung
-    // screen/UNDEF-opcode crash actually was -- see git history). Every
-    // DrawTrapezoid call still goes through the DrawTrapezoidSafe helper
-    // below -- ONE level deep, not nested under another custom frame --
-    // for its left<=right clamp.
-    //[MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void FillFace(ulong p0x, ulong p0y, ulong p1x, ulong p1y, ulong p2x, ulong p2y, ulong p3x, ulong p3y, bool on, BitmapColorSource color)
-    {
-        // Rotates p0..p3 IN PLACE (reusing FillFace's own parameter slots,
-        // not new locals -- see the section comment on why every byte of
-        // this method's locals-stack frame matters) so p0 ends up holding
-        // whichever vertex has the minimum y; only a 2-ulong scratch pair
-        // (tx,ty) is needed regardless of which rotation applies.
-        ulong tx, ty;
-        if (p0y <= p1y && p0y <= p2y && p0y <= p3y)
-        {
-            // Already in order.
-        }
-        else if (p1y <= p2y && p1y <= p3y)
-        {
-            tx = p0x; ty = p0y;
-            p0x = p1x; p0y = p1y; p1x = p2x; p1y = p2y; p2x = p3x; p2y = p3y; p3x = tx; p3y = ty;
-        }
-        else if (p2y <= p3y)
-        {
-            tx = p0x; ty = p0y; p0x = p2x; p0y = p2y; p2x = tx; p2y = ty;
-            tx = p1x; ty = p1y; p1x = p3x; p1y = p3y; p3x = tx; p3y = ty;
-        }
-        else
-        {
-            tx = p3x; ty = p3y;
-            p3x = p2x; p3y = p2y; p2x = p1x; p2y = p1y; p1x = p0x; p1y = p0y; p0x = tx; p0y = ty;
-        }
-
-        if (p2y >= p1y && p2y >= p3y)
-        {
-            // Opposite case: top=p0, bottom=p2, mids=p1/p3.
-            ulong leftX, leftY, rightX, rightY;
-            if (p1x <= p3x) { leftX = p1x; leftY = p1y; rightX = p3x; rightY = p3y; }
-            else { leftX = p3x; leftY = p3y; rightX = p1x; rightY = p1y; }
-
-            if (leftY == rightY)
-            {
-                DrawTrapezoidSafe(p0x, p0x, p0y, leftX, rightX, leftY, on, color);
-                DrawTrapezoidSafe(leftX, rightX, leftY, p2x, p2x, p2y, on, color);
-            }
-            else if (leftY < rightY)
-            {
-                ulong splitTop = InterpolateX(p0x, p0y, rightX, rightY, leftY);
-                ulong splitBot = InterpolateX(leftX, leftY, p2x, p2y, rightY);
-                DrawTrapezoidSafe(p0x, p0x, p0y, leftX, splitTop, leftY, on, color);
-                DrawTrapezoidSafe(leftX, splitTop, leftY, splitBot, rightX, rightY, on, color);
-                DrawTrapezoidSafe(splitBot, rightX, rightY, p2x, p2x, p2y, on, color);
-            }
-            else
-            {
-                ulong splitTop = InterpolateX(p0x, p0y, leftX, leftY, rightY);
-                ulong splitBot = InterpolateX(rightX, rightY, p2x, p2y, leftY);
-                DrawTrapezoidSafe(p0x, p0x, p0y, splitTop, rightX, rightY, on, color);
-                DrawTrapezoidSafe(splitTop, rightX, rightY, leftX, splitBot, leftY, on, color);
-                DrawTrapezoidSafe(leftX, splitBot, leftY, p2x, p2x, p2y, on, color);
-            }
-            return;
-        }
-
-        // Adjacent case: top=p0, bottom+direct-edge-partner = whichever of
-        // p1/p3 has the larger y, the other two (the opposite corner and
-        // the remaining neighbor) are the bend chain, nearer-first.
-        ulong botX, botY, midAX, midAY, midBX, midBY;
-        if (p1y >= p3y) { botX = p1x; botY = p1y; midAX = p3x; midAY = p3y; midBX = p2x; midBY = p2y; }
-        else { botX = p3x; botY = p3y; midAX = p1x; midAY = p1y; midBX = p2x; midBY = p2y; }
-
-        ulong directAtA = InterpolateX(p0x, p0y, botX, botY, midAY);
-        ulong directAtB = InterpolateX(p0x, p0y, botX, botY, midBY);
-
-        if (directAtA <= midAX)
-        {
-            DrawTrapezoidSafe(p0x, p0x, p0y, directAtA, midAX, midAY, on, color);
-            DrawTrapezoidSafe(directAtA, midAX, midAY, directAtB, midBX, midBY, on, color);
-            DrawTrapezoidSafe(directAtB, midBX, midBY, botX, botX, botY, on, color);
-        }
-        else
-        {
-            DrawTrapezoidSafe(p0x, p0x, p0y, midAX, directAtA, midAY, on, color);
-            DrawTrapezoidSafe(midAX, directAtA, midAY, midBX, directAtB, midBY, on, color);
-            DrawTrapezoidSafe(midBX, directAtB, midBY, botX, botX, botY, on, color);
-        }
-    }
 }

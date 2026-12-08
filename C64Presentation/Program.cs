@@ -18,21 +18,26 @@ static class Program
 #else
     static readonly Func<Slide>[] Slides =
     [
-        // 1-8 (Slides/Part1): the hook, what it is, how it works, built with this
+        // 1-13 (Slides/Part1, and the passes slide): the hook, what it is, how it works (one loop
+        // from C# to a running C64), built with this
         TitleSlide.Create,
         MachineSlide.Create,
         OrdinaryCSharpSlide.Create,
         WhatCompilesSlide.Create,
         PipelineSlide.Create,
-        IlStackSlide.Create,
-        AddCostSlide.Create,
+        HelloSlides.CSharp,
+        HelloSlides.Macros,
+        HelloSlides.Full,
+        HelloSlides.Optimized,
+        PassesSlide.Create,
+        HelloRunSlide.Create,
         BuiltWithThisSlide.Create,
-        // 9-10 (Slides/Part2): the hard parts
+        PromptSlide.Create,
+        // 14-15 (Slides/Part2): the hard parts
         HardPartsSlide.Create,
         GcSlide.Create,
-        // 11-17 (Slides/Part3): small and fast, testing, debugging, the close
+        // 16-21 (Slides/Part3): small and fast, testing, debugging, the close
         SmallAndFast.Section,
-        PassesSlide.Create,
         HunchbackSlide.Create,
         Testing.TestsRunOn6502,
         Testing.PostSharpSwapsIt,

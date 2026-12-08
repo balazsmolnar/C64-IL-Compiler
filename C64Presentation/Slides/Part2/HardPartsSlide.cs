@@ -3,7 +3,7 @@ using C64Presentation.SlideElements;
 
 namespace C64Presentation.Slides;
 
-// Slide 9: the section divider before the GC slide; its subtitle names the
+// Slide 14: the section divider before the GC slide; its subtitle names the
 // one hard part the talk now shows (strings and floats went with the
 // "Borrow, not build" slide).
 static class HardPartsSlide

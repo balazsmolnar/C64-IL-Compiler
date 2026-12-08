@@ -6,7 +6,7 @@ namespace C64Presentation.Slides;
 // Slide 5: the toolchain as a snake on a three-slot grid. Top row, left to
 // right: C#, IL, under a violet "Roslyn" bracket (.NET's half); the
 // compiler's arrow runs over the empty third slot and turns down, over a
-// cyan "ours: 46 passes" bracket. Bottom row, right to left: .asm, .prg (cyan); under
+// cyan "ours: 52 passes" bracket. Bottom row, right to left: .asm, .prg (cyan); under
 // .prg, two short arrows from its edges to where it runs (yellow).
 static class PipelineSlide
 {
@@ -35,7 +35,7 @@ static class PipelineSlide
 
             new Arrow { FromCol = Slot2End, FromRow = TopArrow, ToCol = Turn, ToRow = Bottom - 1, Text = "Compiler.exe", Wait = true },
             new Rule { X = OursFrom, Y = Brackets, Length = Turn - OursFrom, Color = Theme.Accent },
-            new TextElement { X = OursName, Y = BracketNames, Text = "ours: 46 passes", Color = Theme.Accent },
+            new TextElement { X = OursName, Y = BracketNames, Text = "ours: 52 passes", Color = Theme.Accent },
             new Box { X = Slot3, Y = Bottom, Width = SlotWidth, Height = BoxHeight, Text = ".asm" },
 
             new Arrow { FromCol = Slot3 - 1, FromRow = BottomArrow, ToCol = Slot2End, ToRow = BottomArrow, Text = "64tass", Wait = true },

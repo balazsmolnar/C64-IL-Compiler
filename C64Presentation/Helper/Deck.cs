@@ -39,6 +39,7 @@ static class Deck
 
     static bool _revealed;
     static bool _picture;
+    static bool _text;          // the C64's own text screen (TextScreen)
     static bool _building;
     static bool _onSurface;     // the step is drawn onto a visible surface
     static bool _leaving;       // a jump faded the slide out; the rest draws unseen
@@ -73,6 +74,12 @@ static class Deck
             C64.Screen.SetScreenMode(ScreenMode.Bitmap);
             C64.Screen.SetBackgroundColor(Theme.Background);
             _picture = false;
+        }
+        if (_text)
+        {
+            C64.Screen.SetScreenMode(ScreenMode.Bitmap);
+            C64.Screen.SetBackgroundColor(Theme.Background);
+            _text = false;
         }
         C64.Screen.BeginUpdate();
         _revealed = false;
@@ -130,7 +137,9 @@ static class Deck
     static void FadeToBlack()
     {
         C64.Sprites.VisibleMask = 0;     // sprites have no fade levels: they go first
-        if (_revealed)
+        if (_text)
+            C64.Screen.SetBorderColor(Theme.Background);     // cut: the text screen is the save buffer
+        else if (_revealed)
         {
             Save();
             uint level = Full;
@@ -163,6 +172,20 @@ static class Deck
         C64.Screen.BeginUpdate();
         C64.Screen.DrawImage(column, row, image);
         _picture = true;
+    }
+
+    // The C64's own text screen ($0400, the ROM font), in these colours, on
+    // at once (HelloRunSlide). It is also the colour save buffer, so it
+    // cannot fade: it cuts in here and out to black when the slide ends.
+    // The next slide switches back by itself.
+    public static void TextScreen(Colors border, Colors background)
+    {
+        _text = true;
+        _revealed = true;
+        C64.Screen.SetBorderColor(border);
+        C64.Screen.SetBackgroundColor(background);
+        C64.Screen.SetScreenMode(ScreenMode.Character);
+        C64.Screen.EndUpdate();
     }
 
     // A build step: shows what is pending, waits for "advance" (not in a

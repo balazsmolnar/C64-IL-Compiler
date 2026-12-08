@@ -74,39 +74,80 @@ How does it work? Roslyn does half the job for free.
 *(The C# box is there.)* `[SPACE]` `dotnet build` turns your C# into IL. That's
 the violet half, and it's Microsoft's.
 
-`[SPACE]` From there it's ours. Our compiler only ever sees IL. 46 passes read
+`[SPACE]` From there it's ours. Our compiler only ever sees IL. 52 passes read
 it, rewrite it again and again until nothing changes any more, and then write
 64tass assembly.
 
 `[SPACE]` 64tass turns that into a `.prg`...
 `[SPACE]` ...which runs in VICE, the emulator, or on a real C64. I've done both.
 
-## 6. IL is a stack (0:45)
+## 6. It starts as C# (0:30)
 
-Let's follow one tiny method all the way through. `Add(a, b)` returns a plus b.
+Let's follow one tiny program all the way down. A loop that prints "Hello from
+C#" ten times. That's all of it.
 
-`[SPACE]` This is its IL. IL is a stack machine: push a, push b, add, return.
+`[SPACE]` Roslyn turns that into 13 IL instructions. From there on, it's my
+compiler's job.
 
-`[SPACE]` `[SPACE]` `[SPACE]` `[SPACE]` And the dumbest possible translation
-is one 6502 macro per IL instruction. *(Press once for each arrow.)* It works,
-because the 6502 has a stack too.
+## 7. One macro per IL (0:45)
 
-`[SPACE]` One macro per IL instruction. Easy. Hold that thought.
+This is the IL. It's a stack machine: push zero, store it in i, push i, push
+one, add, store it back.
 
-## 7. Add costs 43 bytes (0:35)
+`[SPACE]` And the first translation is the dumbest possible one: one 64tass
+macro per IL instruction. It works, because the 6502 has a stack too.
 
-Here's what that looks like in memory. There are two stacks. The hardware
-stack on the left holds the values being computed. And on the right a second,
-256-byte stack that I keep for arguments and locals, indexed by Y.
+`[SPACE]` Keep an eye on `i++`: these four.
 
-`[SPACE]` The arguments get copied across, so a function call has real
-overhead.
+`[SPACE]` So the 6502's own stack is IL's evaluation stack.
 
-`[SPACE]` And the result: that one-line `Add` costs 43 bytes. Forty-three bytes
-to add two numbers. On a machine with 64 K that adds up fast. Remember that
-number. I'm going to come back to it.
+## 8. 50 bytes of 6502 (0:35)
 
-## 8. Built with this (0:35)
+And a macro is just 6502. Here's the whole loop, one macro per IL instruction:
+fifty bytes.
+
+`[SPACE]` And that's `i++`. Twelve instructions, seventeen bytes. Look at it:
+push a value, pull it straight back, push, pull.
+
+## 9. 22 bytes of 6502 (0:30)
+
+Now the same loop as the compiler really writes it. Twenty-two bytes.
+
+`[SPACE]` `i++` is one `inc`. And the comparison with 10 doesn't touch the
+stack any more. How do we get from fifty to twenty-two?
+
+## 10. 65 bytes to 22 (0:50)
+
+Now let's switch the compiler's passes on one at a time. Every number here is
+measured, by turning the passes off.
+
+*(The 65 B bar is on screen.)* One macro per IL instruction, with `i` on a
+stack of locals: 65 bytes.
+
+`[SPACE]` Static frames. `i` gets a fixed byte in zero page. 50: that's the
+listing from two slides ago.
+
+`[SPACE]` Then the optimizer fuses macros it knows. Push i, push one, add,
+store i: that's one `inc`. Comparing with a constant doesn't need the stack.
+And `i` starts at zero, so there's no jump to the test on the way in.
+24 bytes.
+
+`[SPACE]` And top of stack in A: a value stays in the accumulator, so the last
+push-pull pair goes. 22 bytes: the last slide. Pretty close to what I'd write
+by hand.
+
+## 11. The C64 boot screen (0:45)
+
+*(The screen turns blue.)* And now let's run it. Every C64 owner knows this
+screen.
+
+`[SPACE]` *(LOAD types itself out.)* Load it from the disk...
+
+`[SPACE]` *(RUN, and ten lines.)* ...and run it. Hello from C#, ten times, on
+a Commodore 64. *(Beat.)* OK, this one is a slide too. But the real one looks
+exactly the same; I checked.
+
+## 12. Built with this (0:35)
 
 So is this just a toy? No. This is Catacombs, a dungeon crawler I built
 entirely in C#. 3,477 lines, 61 rooms.
@@ -121,14 +162,24 @@ modes partway down the screen, and that's a single C# call.
 `[SPACE]` And it still has 10,478 bytes free. So the compiler isn't wasting
 them.
 
-## 9. The hard parts (0:10)
+## 13. Built by Opus 5.5 (0:30)
+
+And I have to give credit where it's due. I didn't write that game. Claude
+did: Opus 5.5, from this prompt.
+
+`[SPACE]` Sub-agents for every part of it, each one checked by a separate,
+really harsh critic.
+
+`[SPACE]` And it didn't stop until they were wowed. That's the whole prompt.
+
+## 14. The hard parts (0:10)
 
 Right. The hard part.
 
 *(Section slide. Just say it and move on.)* C# takes one thing for granted that
 a 6502 definitely doesn't have: a garbage collector.
 
-## 10. GC without a scan (0:45)
+## 15. GC without a scan (0:45)
 
 So I wrote one. I'll go through it in four steps.
 
@@ -147,40 +198,18 @@ gone. Everything else slides left.
 
 It only runs when you call `GC.Collect()`, so you decide when to pay for it.
 
-## 11. Small and fast (0:30)
+## 16. Small and fast (0:30)
 
-Now, back to those 43 bytes. The rule I stuck to: if your program doesn't use
-a feature, it pays nothing for it.
+Now, about bytes. The rule I stuck to: if your program doesn't use a feature,
+it pays nothing for it.
 
-`[SPACE]` And inside that rule, the compiler got a lot tighter. That one-line
-`Add` went from 43 bytes to 12.
+`[SPACE]` And inside that rule, the compiler got a lot tighter. You saw the loop
+go from 65 bytes to 22.
 
 `[SPACE]` And Hunchback, a whole other game, got 24% smaller. Same C#, I
-didn't touch the source. Let me show you how.
+didn't touch the source.
 
-## 12. 43 bytes to 12 (0:50)
-
-Here's `Add` again, with the compiler passes turned on one at a time. Every
-number here is measured, by turning the passes off.
-
-*(The 43 B bar is on screen.)* One macro per IL instruction: 43 bytes.
-
-`[SPACE]` First, static frames. `a` and `b` get fixed addresses, so there's no
-prologue copying them onto the locals stack. 18 bytes. That's 25 saved.
-
-`[SPACE]` Next, top of stack in A. A value stays in the accumulator from where
-it's made to where it's used, so two push-pull pairs just vanish. 14.
-
-`[SPACE]` And last, operand fusion, which is the newest. Each operand is loaded
-straight to where the add wants it. 12 bytes. Six instructions.
-
-*(If someone says "I'd do that in 8 bytes":)* You're right, I would too. The
-difference is four bytes to copy b to zero page. 12 is close to hand-written.
-43 definitely wasn't.
-
-That's one method. What about a whole game?
-
-## 13. 1983 vs C#: 1.6x (0:35)
+## 17. 1983 vs C#: 1.6x (0:35)
 
 *(Hunchback is on screen: a guard's pike up as Quasimodo runs past.)*
 Hunchback, Ocean's game from 1983, ported to C#. The original is hand-written
@@ -194,7 +223,7 @@ optimization in this compiler chips away at that cyan bar.
 
 And since each of those passes can break your program, we'd better test them.
 
-## 14. Tests run on 6502 (0:40)
+## 18. Tests run on 6502 (0:40)
 
 Here's a normal NUnit test. Five goes in, six should come out.
 
@@ -204,7 +233,7 @@ Here's a normal NUnit test. Five goes in, six should come out.
 `[SPACE]` And here's the twist: the body of that test never runs as .NET. It's
 compiled to 6502, just like the rest.
 
-## 15. PostSharp swaps it (0:50)
+## 19. PostSharp swaps it (0:50)
 
 How does that work? PostSharp. It weaves an aspect into every test method at
 build time, so when NUnit calls the test, the call gets intercepted.
@@ -217,7 +246,7 @@ the message pointer becomes your NUnit failure.
 
 `[SPACE]` Over 700 test cases. Every green test passed on an emulated 6502.
 
-## 16. Debug C# on a C64 (0:45)
+## 20. Debug C# on a C64 (0:45)
 
 And when something does go wrong, you debug it as C#.
 
@@ -229,16 +258,16 @@ fields. Even change a value and carry on.
 tooltips. One honest limit: you only see locals of the innermost method for
 now.
 
-## 17. Thank you (0:25)
+## 21. Thank you (0:25)
 
 *(The logos settle in.)* Remember slide one? "This slide is a C# program."
 
-`[SPACE]` So were the other sixteen.
+`[SPACE]` So were the other twenty.
 
-`[SPACE]` A C64 boots up saying "38911 BASIC bytes free". After all 17 slides,
+`[SPACE]` A C64 boots up saying "38911 BASIC bytes free". After all 21 slides,
 this deck still has...
 
-*(The number counts up.)* ...4862 bytes free.
+*(The number counts up.)* ...983 bytes free.
 
 Thank you!
 
@@ -248,7 +277,7 @@ Thank you!
 
 ## If it goes off the rails
 
-- **Short on time:** skip slides 4, 9 and 14 with `N`. The story still holds
+- **Short on time:** skip slides 4, 14 and 18 with `N`. The story still holds
   together without them.
 - **A question about an earlier slide:** `B` goes back, `N` jumps ahead again.
 - **"Can I see it live?"** After the last slide you can run `Demo` in VICE.

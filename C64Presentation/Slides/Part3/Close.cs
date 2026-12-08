@@ -5,7 +5,7 @@ using C64Presentation.Helper;
 
 namespace C64Presentation.Slides.Part3;
 
-// Slide 17 (DECK.md): thanks, the logos settling in, and the count-up to
+// Slide 21 (DECK.md): thanks, the logos settling in, and the count-up to
 // the deck's free memory, C64 boot-screen style ("38911 BASIC BYTES FREE":
 // no thousands comma).
 sealed class ThankYouSlide : Slide
@@ -13,15 +13,17 @@ sealed class ThankYouSlide : Slide
     public static Slide Create() => new ThankYouSlide();
 
     // Free memory before the heap of the final, combined deck (DECK.md slide
-    // 17), the same quantity as slide 8's Catacombs figure (Catacombs/
+    // 21), the same quantity as slide 12's Catacombs figure (Catacombs/
     // TECH.md "Free memory"): $CC00 - the heap's start, i.e. the program's
-    // end (prg\presentation.labels: Sprite_InitData, where the sprite frames
-    // moved under I/O at startup were) + 56 (tables and string buffers,
+    // end (prg\presentation.labels: Sprite_InitData, where the under-I/O data
+    // that did not fit below $1000 was) + 56 (tables and string buffers,
     // no DrawText) + the static frames not in zero page. Measured with the
-    // static frames in zero page: the program ends at $B8B1, 56 + 25 bytes
-    // on, the heap starts at $B902. The heap peaks at 530 bytes (slide 16; heapPointer at every
+    // static frames in zero page: the program ends at $C7D7, 56 + 26 bytes
+    // on, the heap starts at $C829. The heap peaks at 530 bytes (slide 20,
+    // measured before slides 6-13 were reworked; the whole deck runs through
+    // without a fault in the AUTO scene; heapPointer at every
     // KeyBoard.WaitForAdvance, in VICE).
-    public const ulong BytesFree = 4862;
+    public const ulong BytesFree = 983;
 
     const uint TitleRow = 7;
     const uint LeadRow = 12;
@@ -53,7 +55,7 @@ sealed class ThankYouSlide : Slide
         Deck.Reveal();
         Logos.SettleIn();
         Deck.Step();
-        Text.Center(0, ScreenWidth, LeadRow, "17 slides of C#, and still", Theme.Body);
+        Text.Center(0, ScreenWidth, LeadRow, "21 slides of C#, and still", Theme.Body);
         Deck.Step();
         Deck.Show();
         LayOut();

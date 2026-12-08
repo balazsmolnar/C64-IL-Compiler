@@ -12,7 +12,7 @@ using C64Presentation.SlideElements;
 
 namespace C64Presentation.Slides;
 
-// Slide 8: the Catacombs room the skeleton guards, alive above a raster
+// Slide 12: the Catacombs room the skeleton guards, alive above a raster
 // split: the torches flicker, the adventurer walks across, the guardian
 // paces in the doorway, a bat flits along the far wall. The lower third in
 // the hi-res band: the title with an arrow up at the picture, the facts

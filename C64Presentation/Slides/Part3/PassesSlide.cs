@@ -4,31 +4,36 @@ using C64Presentation.SlideElements;
 
 namespace C64Presentation.Slides.Part3;
 
-// Slide 12 (DECK.md): slide 7's Add, compiled again with three passes
-// switched on one after another, one press each. Every number is measured
-// (DECK.md, "Measurements", snippet S1): a bar is Add's own bytes with this
-// pass and the ones above it on; the line under it is the 6502 it changed.
+// Slide 10 (DECK.md): the hello loop of slides 6-9 compiled again with
+// three passes switched on one after another, one press each. Every number
+// is measured (DECK.md, "Measurements", snippet S3: a scratch compiler with
+// the passes switched off): a bar is Program_Main's bytes with this pass and
+// the ones above it on; the line under it is the 6502 it changed.
 static class PassesSlide
 {
     const string K = Theme.Kw, T = Theme.Ty, C = Theme.Com;
-    const uint Naive = 43, Frames = 18, Tos = 14, Fused = 12;     // Add's bytes after each step
-    const uint Pitch = 3;                                         // bar, code, a blank row
+    const uint Naive = 65, Frames = 50, Fused = 24, Tos = 22;     // the loop's bytes after each step
+    const uint First = 10, Pitch = 3;                             // under a 2-line panel; bar, code, a blank row
 
     public static Slide Create() => new SimpleSlide
     {
         Elements =
         [
-            new Title { Text = "43 bytes to 12" },
-            new CodeBlock { X = Theme.Left, Y = Theme.BodyTop, Lines = [$"{K}static uint {T}Add({K}uint{T} a, {K}uint{T} b) => a + b;"] },
-            new PassRow { Row = 9, Label = "One macro per IL", Bytes = Naive, Code = "#locals_push_value8, #add8", CodeColor = Theme.Accent },
-            new PassRow { Row = 9 + Pitch, Label = "+ Static frames", Bytes = Frames, Before = Naive, Code = $"lda SF_TOP-511 {C}; no prologue", Wait = true },
-            new PassRow { Row = 9 + 2 * Pitch, Label = "+ Stack top in A", Bytes = Tos, Before = Frames, Code = $"{C}; pha, pla x2: gone", Wait = true },
-            new PassRow { Row = 9 + 3 * Pitch, Label = "+ Operand fusion", Bytes = Fused, Before = Tos, Code = $"lda SF_TOP-511 {C}; a: no pha/pla", Color = Theme.Accent, Wait = true },
+            new Title { Text = "65 bytes to 22" },
+            new CodeBlock
+            {
+                X = Theme.Left, Y = Theme.BodyTop,
+                Lines = [$"{K}for {T}(int i = 0; i < 10; i++)", "    Console.WriteLine(\"Hello from C#\");"],
+            },
+            new PassRow { Row = First, Label = "One macro per IL", Bytes = Naive, Code = $"lda localsStack-1,y {C}; i" },
+            new PassRow { Row = First + Pitch, Label = "+ Static frames", Bytes = Frames, Before = Naive, Code = $"lda $53 {C}; i: a zero-page byte", Wait = true },
+            new PassRow { Row = First + 2 * Pitch, Label = "+ Fused macros", Bytes = Fused, Before = Frames, Code = $"inc $53 {C}; i++: was 17 B", Wait = true },
+            new PassRow { Row = First + 3 * Pitch, Label = "+ Stack top in A", Bytes = Tos, Before = Fused, Code = $"{C}; pha, pla before cmp: gone", Color = Theme.Accent, Wait = true },
         ]
     };
 }
 
-// One step of a shrinking routine: its name, a bar of Bytes at 4 px a byte
+// One step of a shrinking routine: its name, a bar of Bytes at 2 px a byte
 // (grey; Color for the result), the count a few pixels after the bar's end,
 // the saving against Before in cyan, and under the bar a line of 6502 in the
 // code face (white; comments `Theme.Com`). Drawn after a press, the name
@@ -40,7 +45,7 @@ sealed class PassRow : SlideElement
 {
     const uint BarColumn = Theme.Left + 11;     // the names before it: 10 cells and a gap
     const ulong BarX = BarColumn * Theme.CellPixels;
-    const uint PixelsPerByte = 4;               // 43 B: 172 px (a uint is 8 bits), its count inside the margin
+    const uint PixelsPerByte = 2;               // 65 B: 130 px (a uint is 8 bits), its count inside the margin
     const ulong CountGap = 6;                   // past the bar's last pixel, so the count clears its cell
 
     public uint Row { get; init; }

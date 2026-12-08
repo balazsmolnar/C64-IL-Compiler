@@ -12,18 +12,18 @@ using C64Lib;
 // in the generated data.asm), so the sizes below are what c64img.py reports,
 // not always what the program holds.
 
-// The title picture (opens the deck, slide 1; 40x25 hires, 1718 bytes, 1247
+// The title picture (opens the deck, slide 1; 40x25 hires, 1793 bytes, 1296
 // with ZX0) lives under the I/O area: loaded below the program and moved to
 // $D000-$DFFF (after the sprite frames) at startup, so it takes no program
 // memory. Master.Cover draws it.
 [assembly: RawImage(Resource = "title.img", Label = "Title", UnderIoArea = true)]
-// Slide 8's Catacombs room (art/slides/make_room.py; 40x21 mc, 3695 bytes,
+// Slide 12's Catacombs room (art/slides/make_room.py; 40x21 mc, 3695 bytes,
 // 2927 with ZX0). Not in the scenes without the deck's slides, which need
 // the room for the disk's picture buffer instead.
 #if !(SCENE_ART || SCENE_DISK || SCENE_ENGINE)
 [assembly: RawImage(Resource = "room.img", Label = "Room")]
 #endif
-// Slide 13's Hunchback picture (presentation_art.py hunchback_thumb; 40x15
+// Slide 17's Hunchback picture (presentation_art.py hunchback_thumb; 40x15
 // mc, 463 bytes). Not in the scenes without the deck's slides.
 #if !(SCENE_ART || SCENE_DISK || SCENE_ENGINE)
 [assembly: RawImage(Resource = "shot_hunchback.img", Label = "ShotHunchback")]
@@ -43,16 +43,16 @@ using C64Lib;
 // A5 the C64 breadbox, hi-res (slide 3)
 [assembly: RawImage(Resource = "breadbox.img", Label = "Breadbox")]        // 18x8 hires   377
 // A6 icons, PIXELS ONLY: set the cells' colours first. Only the art review
-// pages show them since slide 9 lost its topic row (with the Borrow slide);
+// pages show them since slide 14 lost its topic row (with the Borrow slide);
 // icon_int8/stack/bitmap/object are built but undeclared since the cuts.
 #if SCENE_ART
 [assembly: RawImage(Resource = "icon_gc.img", Label = "IconGc")]           // 3x3 hires     74
 [assembly: RawImage(Resource = "icon_string.img", Label = "IconString")]   // 3x3 hires     47
 #endif
-// The section icon of slide 9 (from the extras)
+// The section icon of slide 14 (from the extras)
 [assembly: RawImage(Resource = "sec_chip.img", Label = "SecChip")]         //  6x6 hires   204
 
-// The section icon of slide 11, Small and fast (an extra, see below).
+// The section icon of slide 16, Small and fast (an extra, see below).
 [assembly: RawImage(Resource = "sec_chart.img", Label = "SecChart")]       //  6x6 hires   129
 
 // --- Extras, not in the storyboard: 4,427 bytes. Built and embeddable;

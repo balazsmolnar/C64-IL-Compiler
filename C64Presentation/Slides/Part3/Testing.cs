@@ -4,7 +4,7 @@ using C64Presentation.SlideElements;
 
 namespace C64Presentation.Slides.Part3;
 
-// Section 7, slides 14-15: tests that run on a 6502 (DECK.md).
+// Section 7, slides 18-19: tests that run on a 6502 (DECK.md).
 static class Testing
 {
     const Colors Passed = Colors.LightGreen;    // NUnit's green

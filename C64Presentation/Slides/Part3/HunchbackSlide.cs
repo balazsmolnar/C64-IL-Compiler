@@ -3,12 +3,12 @@ using C64Presentation.Helper;
 
 namespace C64Presentation.Slides.Part3;
 
-// Slide 13 (DECK.md): the Hunchback port next to the 1983 original it was
+// Slide 17 (DECK.md): the Hunchback port next to the 1983 original it was
 // ported from. A full-width band of the port at full resolution (multicolour,
 // above a raster split; art/presentation_art.py, shot_hunchback: a guard's
 // pike up as Quasimodo runs past), the verdict under it, then on a press the
 // two programs' sizes, code and data together. Every number is measured
-// (DECK.md, slide 13's sources).
+// (DECK.md, slide 17's sources).
 //
 // The bars are drawn here, not with BarChart or ButterflyChart: neither is
 // in the deck otherwise, and either would cost more than this whole slide.

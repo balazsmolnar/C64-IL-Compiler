@@ -2525,6 +2525,255 @@ Graphics_Circle_RowPair:
     jsr Graphics_HLine_Core           ; row cy-b
     rts
 
+; One step of the midpoint algorithm: y++, and x-- when d >= 0, d updated.
+; Out: C set when the octant is done (radius 0: x would go below 0), X = 1
+; when x stepped, 0 when not. Uses zp_gfx_dx_low/zp_gfx_dy as scratch.
+Graphics_Circle_Advance:
+    inc zp_gfx_circle_y
+    ldx #0
+    lda zp_gfx_circle_d_high
+    bmi Graphics_Circle_Advance_DNeg
+
+    ; d>=0: x--, delta = 2*(y-x)+1. Unlike the d<0 branch, (y-x) is NOT
+    ; guaranteed non-negative here -- x is still close to radius early in
+    ; the octant, well above y -- so this must sign-extend the 8-bit
+    ; subtraction result into a real signed 16-bit value (standard 6502
+    ; idiom: "lda #0 / sbc #0" turns the SBC's borrow/no-borrow into a
+    ; $00/$ff high byte), not zero-extend it like the d<0 case below does.
+    lda zp_gfx_circle_x                ; radius 0: x would wrap below 0
+    beq Graphics_Circle_Advance_Stop
+    dec zp_gfx_circle_x
+    inx
+    sec
+    lda zp_gfx_circle_y
+    sbc zp_gfx_circle_x
+    sta zp_gfx_dx_low
+    lda #0
+    sbc #0
+    sta zp_gfx_dy
+    jmp Graphics_Circle_Advance_Delta
+
+Graphics_Circle_Advance_DNeg:
+    lda zp_gfx_circle_y                ; d<0: delta = 2*y+1 (y is always >=0)
+    sta zp_gfx_dx_low
+    lda #0
+    sta zp_gfx_dy
+
+Graphics_Circle_Advance_Delta:
+    ; (zp_gfx_dx_low, zp_gfx_dy) = pre-value*2+1, 16-bit
+    asl zp_gfx_dx_low
+    rol zp_gfx_dy
+    lda zp_gfx_dx_low
+    clc
+    adc #1
+    sta zp_gfx_dx_low
+    lda zp_gfx_dy
+    adc #0
+    sta zp_gfx_dy
+    clc                                 ; d += delta (signed 16-bit add)
+    lda zp_gfx_circle_d_low
+    adc zp_gfx_dx_low
+    sta zp_gfx_circle_d_low
+    lda zp_gfx_circle_d_high
+    adc zp_gfx_dy
+    sta zp_gfx_circle_d_high
+    clc
+    rts
+Graphics_Circle_Advance_Stop:
+    sec
+    rts
+
+; ---------------------------------------------------------------------------
+; Hi-res outline drawn "on" (the common case): instead of working out each
+; of the 8 points' byte address from scratch (Graphics_SetPixel_Core), it
+; keeps the 4 rows' addresses (cy+-y, cy+-x) and the 4 columns' byte
+; offsets and bit masks (cx+-x, cx+-y), and moves each by one pixel when its
+; y or x steps. Slots, 2 bytes apart: rows 0 = cy+y, 2 = cy-y, 4 = cy+x,
+; 6 = cy-x; columns 0 = cx+x, 2 = cx-x, 4 = cx+y, 6 = cx-y. A row address
+; is the bitmap byte of the row's column 0 (its low byte is 64n + row&7, so
+; stepping within a cell never carries); a column is x & $F8 (low) and x's
+; high byte, its mask in graphics_circ_mask at the same slot.
+graphics_circ_row  .fill 8
+graphics_circ_col  .fill 8
+graphics_circ_mask .fill 8
+
+; Row slot X = the address of row A.
+Graphics_Circle_SetRow:
+    pha
+    lsr
+    lsr
+    lsr
+    tay
+    pla
+    and #7
+    ora bitmap_cellrow_low,y
+    sta graphics_circ_row,x
+    lda bitmap_cellrow_high,y
+.if GRAPHICS_DOUBLE_BUFFER
+    clc
+    adc graphics_draw_delta
+.endif
+    sta graphics_circ_row+1,x
+    rts
+
+; Column slot X = column zp_gfx_x_low/high.
+Graphics_Circle_SetCol:
+    lda zp_gfx_x_low
+    and #7
+    tay
+    lda bitmap_bit_table,y
+    sta graphics_circ_mask,x
+    lda zp_gfx_x_low
+    and #$F8
+    sta graphics_circ_col,x
+    lda zp_gfx_x_high
+    sta graphics_circ_col+1,x
+    rts
+
+; Sets the points (cola, row) and (colb, row).
+graphics_circle_plot2 .macro row, cola, colb
+    lda graphics_circ_row+\row
+    sta zp_gfx_ptr_low
+    lda graphics_circ_row+\row+1
+    clc
+    adc graphics_circ_col+\cola+1
+    sta zp_gfx_ptr_high
+    ldy graphics_circ_col+\cola
+    lda (zp_gfx_ptr_low),y
+    ora graphics_circ_mask+\cola
+    sta (zp_gfx_ptr_low),y
+    lda graphics_circ_row+\row+1
+    clc
+    adc graphics_circ_col+\colb+1
+    sta zp_gfx_ptr_high
+    ldy graphics_circ_col+\colb
+    lda (zp_gfx_ptr_low),y
+    ora graphics_circ_mask+\colb
+    sta (zp_gfx_ptr_low),y
+.endm
+
+; A row slot one pixel row down / up (+312 / -313 across a cell boundary).
+graphics_circle_down .macro slot
+    inc graphics_circ_row+\slot
+    lda graphics_circ_row+\slot
+    and #7
+    bne +
+    lda graphics_circ_row+\slot
+    clc
+    adc #<312
+    sta graphics_circ_row+\slot
+    lda graphics_circ_row+\slot+1
+    adc #>312
+    sta graphics_circ_row+\slot+1
++
+.endm
+
+graphics_circle_up .macro slot
+    lda graphics_circ_row+\slot
+    and #7
+    beq +
+    dec graphics_circ_row+\slot
+    jmp ++
++   lda graphics_circ_row+\slot
+    sec
+    sbc #<313
+    sta graphics_circ_row+\slot
+    lda graphics_circ_row+\slot+1
+    sbc #>313
+    sta graphics_circ_row+\slot+1
++
+.endm
+
+; A column slot one pixel right / left (the mask's bit carried round into
+; the next byte, 8 bytes on).
+graphics_circle_right .macro slot
+    lsr graphics_circ_mask+\slot
+    bne +
+    ror graphics_circ_mask+\slot       ; was $01: the carry makes it $80
+    lda graphics_circ_col+\slot
+    clc
+    adc #8
+    sta graphics_circ_col+\slot
+    bcc +
+    inc graphics_circ_col+\slot+1
++
+.endm
+
+graphics_circle_left .macro slot
+    asl graphics_circ_mask+\slot
+    bne +
+    rol graphics_circ_mask+\slot       ; was $80: the carry makes it $01
+    lda graphics_circ_col+\slot
+    sec
+    sbc #8
+    sta graphics_circ_col+\slot
+    bcs +
+    dec graphics_circ_col+\slot+1
++
+.endm
+
+Graphics_DrawCircle_Fast:
+    lda zp_gfx_cy
+    ldx #0
+    jsr Graphics_Circle_SetRow
+    lda zp_gfx_cy
+    ldx #2
+    jsr Graphics_Circle_SetRow
+    lda zp_gfx_cy
+    clc
+    adc zp_gfx_radius
+    ldx #4
+    jsr Graphics_Circle_SetRow
+    lda zp_gfx_cy
+    sec
+    sbc zp_gfx_radius
+    ldx #6
+    jsr Graphics_Circle_SetRow
+    lda zp_gfx_radius
+    sta zp_gfx_dx_low
+    jsr Graphics_Circle_AddOffA
+    ldx #0
+    jsr Graphics_Circle_SetCol
+    jsr Graphics_Circle_SubOffA
+    ldx #2
+    jsr Graphics_Circle_SetCol
+    lda zp_gfx_cx_low
+    sta zp_gfx_x_low
+    lda zp_gfx_cx_high
+    sta zp_gfx_x_high
+    ldx #4
+    jsr Graphics_Circle_SetCol
+    ldx #6
+    jsr Graphics_Circle_SetCol
+Graphics_DrawCircle_Fast_Loop:
+    lda zp_gfx_circle_x                ; loop while y<=x
+    cmp zp_gfx_circle_y
+    bcs +
+    rts
++
+    #graphics_circle_plot2 0, 0, 2
+    #graphics_circle_plot2 2, 0, 2
+    #graphics_circle_plot2 4, 4, 6
+    #graphics_circle_plot2 6, 4, 6
+    jsr Graphics_Circle_Advance
+    bcc +
+    rts
++
+    #graphics_circle_down 0             ; (these use A only: X still says
+                                        ; whether x stepped)
+    #graphics_circle_up 2
+    #graphics_circle_right 4
+    #graphics_circle_left 6
+    txa
+    bne +
+    jmp Graphics_DrawCircle_Fast_Loop
++
+    #graphics_circle_up 4
+    #graphics_circle_down 6
+    #graphics_circle_left 0
+    #graphics_circle_right 2
+    jmp Graphics_DrawCircle_Fast_Loop
+
 Graphics_DrawCircle_Core:
     lda zp_gfx_radius
     sta zp_gfx_circle_x
@@ -2537,6 +2786,12 @@ Graphics_DrawCircle_Core:
     lda #0
     sbc #0
     sta zp_gfx_circle_d_high
+    lda zp_gfx_filled                  ; a hi-res outline drawn "on": the fast path
+    ora graphics_multicolor_active
+    bne Graphics_DrawCircle_Loop
+    lda zp_gfx_on
+    beq Graphics_DrawCircle_Loop
+    jmp Graphics_DrawCircle_Fast
 Graphics_DrawCircle_Loop:
     lda zp_gfx_circle_y                ; loop while y<=x (x>=y)
     cmp zp_gfx_circle_x
@@ -2580,52 +2835,8 @@ Graphics_DrawCircle_Outline:
     sta zp_gfx_dy
     jsr Graphics_Circle_Plot4
 Graphics_DrawCircle_Step:
-    inc zp_gfx_circle_y
-    lda zp_gfx_circle_d_high
-    bmi Graphics_DrawCircle_DNeg
-
-    ; d>=0: x--, delta = 2*(y-x)+1. Unlike the d<0 branch, (y-x) is NOT
-    ; guaranteed non-negative here -- x is still close to radius early in
-    ; the octant, well above y -- so this must sign-extend the 8-bit
-    ; subtraction result into a real signed 16-bit value (standard 6502
-    ; idiom: "lda #0 / sbc #0" turns the SBC's borrow/no-borrow into a
-    ; $00/$ff high byte), not zero-extend it like the d<0 case below does.
-    lda zp_gfx_circle_x                ; radius 0: x would wrap below 0
-    beq Graphics_DrawCircle_Done
-    dec zp_gfx_circle_x
-    sec
-    lda zp_gfx_circle_y
-    sbc zp_gfx_circle_x
-    sta zp_gfx_dx_low
-    lda #0
-    sbc #0
-    sta zp_gfx_dy
-    jmp Graphics_DrawCircle_Delta
-
-Graphics_DrawCircle_DNeg:
-    lda zp_gfx_circle_y                ; d<0: delta = 2*y+1 (y is always >=0)
-    sta zp_gfx_dx_low
-    lda #0
-    sta zp_gfx_dy
-
-Graphics_DrawCircle_Delta:
-    ; (zp_gfx_dx_low, zp_gfx_dy) = pre-value*2+1, 16-bit
-    asl zp_gfx_dx_low
-    rol zp_gfx_dy
-    lda zp_gfx_dx_low
-    clc
-    adc #1
-    sta zp_gfx_dx_low
-    lda zp_gfx_dy
-    adc #0
-    sta zp_gfx_dy
-    clc                                 ; d += delta (signed 16-bit add)
-    lda zp_gfx_circle_d_low
-    adc zp_gfx_dx_low
-    sta zp_gfx_circle_d_low
-    lda zp_gfx_circle_d_high
-    adc zp_gfx_dy
-    sta zp_gfx_circle_d_high
+    jsr Graphics_Circle_Advance
+    bcs Graphics_DrawCircle_Done
     jmp Graphics_DrawCircle_Loop
 Graphics_DrawCircle_Done:
     rts

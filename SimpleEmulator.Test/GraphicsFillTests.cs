@@ -758,6 +758,25 @@ Harness_Line
         }
     }
 
+    // The hi-res "on" outline has its own path (rows and columns stepped a
+    // pixel at a time): many sizes, both sides of x = 256, both buffers'
+    // worth of cell boundaries.
+    [Test]
+    public void HiRes_Circle_Outlines_Match_Model()
+    {
+        var random = new Random(84);
+        for (int i = 0; i < 200; i++)
+        {
+            int radius = i < 10 ? i : random.Next(1, 100);
+            int cx = random.Next(radius, 320 - radius), cy = random.Next(radius, 200 - radius);
+            FillBitmap(0x00);
+            SetMultiColor(false);
+            RunCircle(cx, cy, radius, false, true, 3);
+            AssertPoints(CirclePoints(cx, cy, radius, false), true, 3, false, 0x00,
+                $"circle ({cx},{cy}) r={radius}");
+        }
+    }
+
     [Test]
     public void SetPixel_Matches_Model_Both_Modes()
     {

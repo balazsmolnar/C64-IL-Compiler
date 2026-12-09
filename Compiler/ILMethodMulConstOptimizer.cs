@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection.Metadata;
 using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
@@ -29,86 +33,61 @@ class ILMethodMulConstOptimizer : PeepholeOptimizerPass
         [128] = 7,
     };
 
-    private static bool IsNarrowResult(ILOperation l) =>
-        l.StackContent != null && l.StackContent.Count > 0 && l.StackContent[^1].GetStorageBytes() == 1;
+    private static bool IsPowerOfTwo(int v) => ShiftForValue.ContainsKey(v);
+    private static bool UpTo7(int v) => v >= 1 && v <= 7;
+    private static bool UpTo15(int v) => v >= 1 && v <= 15;
 
-    protected override IEnumerable<PeepholeRule> Rules => new[]
+    // One rule a row: the constant it takes, whether Roslyn widens that
+    // constant first (Conv_i8/Conv_u8, before 16-bit arithmetic), the
+    // operation after it, and the macro and its parameter.
+    private static readonly (string What, Func<int, bool> Constant, bool Widened, LinePattern Operation, string Macro, Func<int, int> Parameter)[] Table =
     {
         // int/uint: the constant feeds straight into Mul.
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#mul_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && ShiftForValue.ContainsKey(v),
-            l => l.OpCode == ILOpCode.Mul && string.IsNullOrEmpty(l.Label))
-            .WithRawParameter((ctx, w) => ShiftForValue[(int)w[0].RawParameter])
-            .AllowInlinedWindows(),
+        ("multiply by a power of two", IsPowerOfTwo, false,
+            Op(ILOpCode.Mul), "#mul_shift_const", v => ShiftForValue[v]),
 
         // long/ulong: Roslyn always widens an int constant with Conv_i8/
         // Conv_u8 before a 64-bit multiply (the same shape OpLdConst.Is16Bit
         // already special-cases to decide the constant itself needs a
-        // 16-bit push) -- one more line in the window to match past that
-        // conversion. Every power of two up to 128: #mul_shift_const16 is
-        // smaller than the constant's push and #mul16 for all of them, and
-        // far faster. (Only x * constant: in constant * x the other
+        // 16-bit push). Every power of two up to 128: #mul_shift_const16
+        // is smaller than the constant's push and #mul16 for all of them,
+        // and far faster. (Only x * constant: in constant * x the other
         // operand's code lies between the two.)
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#mul_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && ShiftForValue.ContainsKey(v),
-            l => (l.OpCode == ILOpCode.Conv_i8 || l.OpCode == ILOpCode.Conv_u8) && string.IsNullOrEmpty(l.Label),
-            l => l.OpCode == ILOpCode.Mul && string.IsNullOrEmpty(l.Label))
-            .WithRawParameter((ctx, w) => ShiftForValue[(int)w[0].RawParameter])
-            .AllowInlinedWindows(),
+        ("16-bit multiply by a power of two", IsPowerOfTwo, true,
+            Op(ILOpCode.Mul), "#mul_shift_const", v => ShiftForValue[v]),
 
         // x << n / x >> n by a constant 1..7 (8-bit values): an unrolled
         // shift instead of #shift_left8/#shift_right8's counted loop (which
         // also pushes and pulls the count). A signed value (OpShift.
         // IsSignedShift) shifts right arithmetically, the rest logically.
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#mul_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 7,
-            l => l.OpCode == ILOpCode.Shl && string.IsNullOrEmpty(l.Label) && IsNarrowResult(l))
-            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
-            .AllowInlinedWindows(),
-
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#div_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 7,
-            l => (l.OpCode == ILOpCode.Shr || l.OpCode == ILOpCode.Shr_un) && string.IsNullOrEmpty(l.Label) && IsNarrowResult(l) && !OpShift.IsSignedShift(l))
-            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
-            .AllowInlinedWindows(),
-
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#sar_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 7,
-            l => string.IsNullOrEmpty(l.Label) && IsNarrowResult(l) && OpShift.IsSignedShift(l))
-            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
-            .AllowInlinedWindows(),
+        ("8-bit shift left by a constant", UpTo7, false,
+            Op(ILOpCode.Shl).Where(Leaves8Bit), "#mul_shift_const", v => v),
+        ("8-bit unsigned shift right by a constant", UpTo7, false,
+            Op(ILOpCode.Shr, ILOpCode.Shr_un).Where(l => Leaves8Bit(l) && !OpShift.IsSignedShift(l)), "#div_shift_const", v => v),
+        ("8-bit signed shift right by a constant", UpTo7, false,
+            Op(ILOpCode.Shr).Where(l => Leaves8Bit(l) && OpShift.IsSignedShift(l)), "#sar_shift_const", v => v),
 
         // 16-bit x << n by a constant 1..15.
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#mul_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,
-            l => l.OpCode == ILOpCode.Shl && string.IsNullOrEmpty(l.Label) && IsWideResult(l))
-            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
-            .AllowInlinedWindows(),
+        ("16-bit shift left by a constant", UpTo15, false,
+            Op(ILOpCode.Shl).Where(Leaves16Bit), "#mul_shift_const", v => v),
 
         // long >> n by a constant 1..15: an arithmetic shift.
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#sar_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,
-            l => string.IsNullOrEmpty(l.Label) && IsWideResult(l) && OpShift.IsSignedShift(l))
-            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
-            .AllowInlinedWindows(),
+        ("16-bit signed shift right by a constant", UpTo15, false,
+            Op(ILOpCode.Shr).Where(l => Leaves16Bit(l) && OpShift.IsSignedShift(l)), "#sar_shift_const", v => v),
 
         // ulong >> n by a constant 1..15: the same as / 2^n. Shr_un only:
         // a signed long shifts arithmetically (above).
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2("#div_shift_const"),
-            l => l.Operation is OpLdConst && l.RawParameter is int v && v >= 1 && v <= 15,
-            l => l.OpCode == ILOpCode.Shr_un && string.IsNullOrEmpty(l.Label) && IsWideResult(l))
-            .WithRawParameter((ctx, w) => (int)w[0].RawParameter)
-            .AllowInlinedWindows(),
+        ("16-bit unsigned shift right by a constant", UpTo15, false,
+            Op(ILOpCode.Shr_un).Where(Leaves16Bit), "#div_shift_const", v => v),
     };
 
-    private static bool IsWideResult(ILOperation l) =>
-        l.StackContent != null && l.StackContent.Count > 0 && l.StackContent[^1].GetStorageBytes() == 2 && l.StackContent[^1] != typeof(string);
+    private static readonly Value Constant = new("constant");
+
+    protected override IEnumerable<Rule> Rules => Table.Select(row =>
+        new Rule(row.What)
+            .Match(row.Widened
+                ? new[] { Const(Constant, row.Constant), Widen(), row.Operation }
+                : new[] { Const(Constant, row.Constant), row.Operation })
+            .Emit(m => Macro(row.Macro, row.Parameter(m.Int(Constant))))
+            .SafeInInlinedCode());
 }

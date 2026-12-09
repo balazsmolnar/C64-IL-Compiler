@@ -43,9 +43,9 @@ namespace Compiler;
 // still real opportunities (e.g. "a*b - c*d"'s outer Sub), just not
 // attempted here.
 //
-// NOT a PeepholeRule/PeepholeOptimizerPass, deliberately -- same reason
+// NOT a peephole Rule/PeepholeOptimizerPass, deliberately -- same reason
 // ILMethodCachedFieldAccessPass (which this pass's own matched operands
-// often depend on having already run) isn't one either: PeepholeRule only
+// often depend on having already run) isn't one either: a peephole Rule only
 // ever matches STRICTLY CONSECUTIVE lines[i], lines[i+1], ...,
 // lines[i+n-1]. But a window like "a_ + b_" (two field reads) ends up as
 // [PushFld(a_)] [OPT Ldarg_0] [OPT Ldfld] [PushFldCached(b_)] [Add] once
@@ -65,13 +65,12 @@ class ILMethodFloatOperandFusionOptimizer : ICompilerMethodPass
 {
     // No SourceMethod check here, deliberately: unlike a rule that captures
     // a bare VarIndex for its OWN synthesized operand to resolve later
-    // (ILMethodIncOptimizer etc -- see PeepholeRule.AllowInlinedWindows's
+    // (ILMethodIncOptimizer etc -- see Peephole.Rule.SafeInInlinedCode's
     // comment for the full reasoning), every operand this pass fuses is
     // reused via its own already-resolved RawParameter/Pos/RelPos (see
     // FloatOperandCopy, Compiler/Operands/OperandFloatFusion.cs) -- correct
     // regardless of whether the matched line came from an inlined callee's
-    // own body, the same way the PeepholeRule-based optimizers marked
-    // AllowInlinedWindows() are.
+    // own body, the same way the peephole-rule-based optimizers marked SafeInInlinedCode are.
     //
     // IPushFldOperation's own IsFloat (not StackContent) is the right
     // check for a field operand: ILPropertyGettterOptimizer's common

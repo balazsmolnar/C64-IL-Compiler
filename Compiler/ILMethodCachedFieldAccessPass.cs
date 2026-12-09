@@ -50,9 +50,9 @@ namespace Compiler;
 //    consecutive `this`-reads with nothing but arithmetic/branches
 //    between them.
 //
-// Deliberately NOT a PeepholeRule, for the same reason as before:
+// Deliberately NOT a peephole Rule, for the same reason as before:
 // OpPushFldAt instances carry SourceMethod != null, which
-// PeepholeRule.TryApply's blanket guard rejects outright.
+// Peephole.Rule.TryApply's blanket guard rejects outright.
 //
 // Tracks ANY relpos uniformly (via IObjectRootOperation), not just
 // `this` -- there's no need to pick "the most-used object" ahead of
@@ -75,10 +75,10 @@ namespace Compiler;
 //    ILMethodInliningPass's splices) have real PreviousInstructions,
 //    populated once by ILMethodNextInstructionPass before this
 //    (fixpoint) pass group even starts -- trusted directly.
-// 2. Lines built LATE, by a PeepholeRule in this SAME fixpoint group
+// 2. Lines built LATE, by a peephole Rule in this SAME fixpoint group
 //    (OpPushFld/OpSetfld/OpIncfld's own optimizers) -- PreviousInstructions
 //    is always empty for these (the graph was already built before they
-//    existed), AND PeepholeRule.TryApply never removes the matched
+//    existed), AND Peephole.Rule.TryApply never removes the matched
 //    window it fused, just marks it Optimized and inserts the new
 //    operation right after -- so an empty-graph line's one true
 //    predecessor is simply whatever effective (non-Optimized) line
@@ -181,7 +181,7 @@ class ILMethodCachedFieldAccessPass : ICompilerMethodPass
     // missed optimization, which is the direction to err in.
     //
     // Genuine IL Nop is deliberately NOT in this list, even though it
-    // sounds trivially safe: every PeepholeRule-synthesized operation in
+    // sounds trivially safe: every peephole-rule-synthesized operation in
     // this compiler (ILMethodIncOptimizer, ILMethodCompareConstOptimizer,
     // ILMethodMulConstOptimizer, ILMethodWiden8To16Optimizer, and others)
     // tags its own replacement line's OpCode as Nop too (see the "; Nop"
@@ -352,7 +352,7 @@ class ILMethodCachedFieldAccessPass : ICompilerMethodPass
     // not Optimized; otherwise whatever comes right after it once every
     // Optimized line in that same run is skipped -- see this class's own
     // comment for why that's always exactly the fused replacement
-    // PeepholeRule.TryApply inserted for that window.
+    // Peephole.Rule.TryApply inserted for that window.
     private static Dictionary<ILOperation, ILOperation> BuildEffectiveLineMap(List<ILOperation> lines)
     {
         var map = new Dictionary<ILOperation, ILOperation>();

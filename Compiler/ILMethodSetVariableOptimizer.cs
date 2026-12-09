@@ -1,25 +1,26 @@
 using System.Collections.Generic;
 using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
 class ILMethodSetVariableOptimizer : PeepholeOptimizerPass
 {
-    protected override IEnumerable<PeepholeRule> Rules => new[]
+    private static readonly Local X = new("x");
+    private static readonly Value Constant = new("constant");
+    private static readonly Line Source = new("source"), Store = new("store");
+
+    protected override IEnumerable<Rule> Rules => new[]
     {
         // "var x = const;" -- zp-aware: fuses into #init_var_zp instead of
         // #init_var for a promoted local (see zp_local0's comment in
         // zeropage.asm).
-        new PeepholeRule(
-            (ctx, w) =>
-            {
-                var varIndex = ((OpStloc)w[1].Operation).VarIndex;
-                var slot = ctx.PromotedLocalSlot(varIndex);
-                var value = (int)w[0].RawParameter;
-                return slot != null ? new OpInitVarZp(slot, value) : new OpInitVar(varIndex, value);
-            },
-            l => l.Operation is OpLdConst,
-            l => l.Operation is OpStloc && string.IsNullOrEmpty(l.Label)),
+        new Rule("a local set to a constant")
+            .Match(Const(Constant), Stloc(X))
+            .Emit(m => m.Promoted(X) is { } slot
+                ? new OpInitVarZp(slot, m.Int(Constant))
+                : new OpInitVar(m[X], m.Int(Constant))),
 
         // "varB = varA;" / "var local = someParam;" -- a local/parameter
         // pushed and immediately stored to a different local, with
@@ -40,21 +41,22 @@ class ILMethodSetVariableOptimizer : PeepholeOptimizerPass
         // wrong addressing mode; OpLdloc/OpLdarg/OpStloc still route each
         // side to zp correctly when unfused, just without this extra
         // fusion. The source-side parameter check was added alongside
-        // parameter promotion itself -- w[0].Operation.ConvertParameter
-        // above returns the plain, never-promotion-aware localsStack
+        // parameter promotion itself -- OpCopyVar's source parameter (ConvertParameter)
+        // below returns the plain, never-promotion-aware localsStack
         // rel_pos for an OpLdarg source, exactly the same hazard the
         // existing OpLdloc source check already guards against.
-        new PeepholeRule(
-            (ctx, w) => new OpCopyVar(w[0].Operation.ConvertParameter(ctx, w[0]), ((OpStloc)w[1].Operation).VarIndex),
-            l => l.Operation is OpLdloc || l.Operation is OpLdarg,
-            l => l.Operation is OpStloc && string.IsNullOrEmpty(l.Label))
-            .WithGuard((ctx, w) =>
-                !w[0].Operation.Is16Bit(ctx, w[0]) &&
-                !w[1].Operation.Is16Bit(ctx, w[1]) &&
-                ctx.Method.GetMethodBody().LocalVariables[((OpStloc)w[1].Operation).VarIndex].LocalType.GetStorageBytes() == 1 &&
-                !ctx.Method.GetMethodBody().LocalVariables[((OpStloc)w[1].Operation).VarIndex].LocalType.IsReferenceCounted() &&
-                ctx.PromotedLocalSlot(((OpStloc)w[1].Operation).VarIndex) == null &&
-                (!(w[0].Operation is OpLdloc srcLdloc) || ctx.PromotedLocalSlot(srcLdloc.VarIndex) == null) &&
-                (!(w[0].Operation is OpLdarg srcLdarg) || ctx.PromotedParameterSlot(srcLdarg.ArgIndex) == null))
+        new Rule("a local or parameter copied to a local")
+            .Match(Either(Is<OpLdloc>(), Is<OpLdarg>()).As(Source), Stloc(X).As(Store))
+            .When(m =>
+            {
+                var target = m.Context.Method.GetMethodBody().LocalVariables[m[X]].LocalType;
+                var source = m[Source].Operation;
+                return !m.Is16Bit(Source) && !m.Is16Bit(Store) &&
+                       target.GetStorageBytes() == 1 && !target.IsReferenceCounted() &&
+                       m.Promoted(X) == null &&
+                       (source is not OpLdloc ldloc || m.Context.PromotedLocalSlot(ldloc.VarIndex) == null) &&
+                       (source is not OpLdarg ldarg || m.Context.PromotedParameterSlot(ldarg.ArgIndex) == null);
+            })
+            .Emit(m => new OpCopyVar(m[Source].Operation.ConvertParameter(m.Context, m[Source]), m[X])),
     };
 }

@@ -747,7 +747,7 @@ class OpIncfld : OpBase, IObjectRootOperation
     // has no 16-bit variant -- only a single byte-sized "incfld". Is16BitSupported
     // is deliberately false (not true, despite the underlying field access being
     // width-dependent in general): ILFieldIncrementOptimizer only ever builds one
-    // of these for a confirmed-8-bit field (see its WithGuard check), so there's
+    // of these for a confirmed-8-bit field (see its When check), so there's
     // no 16-bit case to size for here, and emitting "incfld8"/"incfld16" would
     // just be calling an undefined macro.
     public OpIncfld(string thisVar, string pos) : base(0, "#incfld")
@@ -2072,7 +2072,7 @@ class OpInitVarZp : OpBase
 // opposed to OpIncVar/OpDecVar's plain statement form ("x++;", result
 // discarded). Prefix dups the NEW (post-inc/dec) value; postfix dups the
 // OLD value *before* incrementing/decrementing -- different IL shapes (see
-// the two PeepholeRules in ILMethodIncOptimizer/ILMethodDecOptimizer that
+// the two peephole rules in ILMethodIncOptimizer/ILMethodDecOptimizer that
 // build this), hence isPostfix controlling the emit order here: postfix
 // must capture the old value into the result local *before* inc_var/dec_var
 // overwrites it, since that macro mutates in place with nothing pushed.

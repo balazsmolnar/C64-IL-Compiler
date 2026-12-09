@@ -1,6 +1,9 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Reflection.Metadata;
 using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
@@ -18,8 +21,10 @@ class ILSetFieldOptimizer : PeepholeOptimizerPass
     // more rules below for a constant value -- "obj.field = <literal>;"
     // -- which OpSetfld itself can't express (it always reads the value
     // from a second localsStack slot); see OpSetfldConst's own comment.
-    private static bool IsRefOrLocal(ILOperation l) =>
-        l.Operation is OpLdarg || l.Operation is OpLdarg_s || l.Operation is OpLdloc || l.Operation is OpLdloc_s;
+    private static LinePattern RefOrLocal() => Either(Is<OpLdarg>(), Is<OpLdarg_s>(), Is<OpLdloc>(), Is<OpLdloc_s>());
+
+    private static readonly Line Object = new("object"), Assigned = new("assigned"), Store = new("store");
+    private static readonly Value Constant = new("constant");
 
     // A promoted local OR parameter (ILMethodPromoteLocalsPass/
     // ILMethodPromoteParametersPass) lives at a fixed zero-page byte,
@@ -42,22 +47,17 @@ class ILSetFieldOptimizer : PeepholeOptimizerPass
     // itself, by re-auditing this exact rule rather than waiting for a
     // live bug to surface it.
     //
-    // Uses the sourceMethod-aware PromotedLocalSlot/PromotedParameterSlot
-    // overloads (ICompilerPass.cs), not the plain ones -- this rule is
-    // also marked AllowInlinedWindows(), so w[1] may be a line spliced in
-    // from an inlined callee (l.SourceMethod != null); those overloads
-    // always answer "not promoted" for such a line (an inlined local/
-    // parameter is never promoted, full stop) instead of risking a
-    // coincidental index collision against THIS method's own
-    // PromotedLocals/PromotedParameters map.
+    // The source-aware lookups: an inlined local or parameter is never
+    // promoted, and its index must not be looked up in this method's map.
     private static bool IsPromotedLocal(CompilerMethodContext ctx, ILOperation l) =>
         (l.Operation is OpLdloc ldloc && ctx.PromotedLocalSlot(l.SourceMethod, ldloc.VarIndex) != null) ||
         (l.Operation is OpLdloc_s && ctx.PromotedLocalSlot(l.SourceMethod, (int)l.OriginalParameter) != null) ||
         (l.Operation is OpLdarg arg && ctx.PromotedParameterSlot(l.SourceMethod, arg.ArgIndex) != null) ||
         (l.Operation is OpLdarg_s && ctx.PromotedParameterSlot(l.SourceMethod, (int)l.OriginalParameter) != null);
 
-    protected override IEnumerable<PeepholeRule> Rules => new[]
+    protected override IEnumerable<Rule> Rules => new[]
     {
+        // obj.field = local; / obj.field = param;
         // Guarded against a float field: OpSetfld/setfld8/setfld16 have
         // no float-width concept at all (no "setfldflt" macro exists --
         // this rule was always Ldarg+Ldarg only before, which apparently
@@ -72,33 +72,17 @@ class ILSetFieldOptimizer : PeepholeOptimizerPass
         // unfused Stfld path (which does know about "flt" -- OpStfld's
         // own SizeSuffix) is correct; adding real float support to
         // OpSetfld is a separate, not-yet-done piece of work.
-        new PeepholeRule(
-            (ctx, w) => new OpSetfld(
-                w[0].RawParameter.ToString(),
-                w[1].RawParameter.ToString(),
-                w[2].RawParameter.ToString(),
-                w[2].Operation.Is16Bit(ctx, w[2])),
-            IsRefOrLocal,
-            IsRefOrLocal,
-            l => l.Operation is OpStfld)
-            .WithGuard((ctx, w) => w[2].PreviousInstructions[0].StackContent.Last() != typeof(float) && !IsPromotedLocal(ctx, w[1]))
-            .AllowInlinedWindows(),
+        new Rule("a field set to a local or a parameter")
+            .Match(RefOrLocal().As(Object), RefOrLocal().As(Assigned), Is<OpStfld>().As(Store))
+            .When(m => m[Store].PreviousInstructions[0].StackContent.Last() != typeof(float) && !IsPromotedLocal(m.Context, m[Assigned]))
+            .Emit(m => new OpSetfld(m[Object].RawParameter.ToString(), m[Assigned].RawParameter.ToString(), m[Store].RawParameter.ToString(), m.Is16Bit(Store)))
+            .SafeInInlinedCode(),
 
-        // obj.field = <8-bit literal>; -- PeepholeRule's own strict
-        // consecutive-window matching already keeps this from also
-        // matching the 4-line widened shape below (there, lines[i+2] is
-        // Conv_i8/Conv_u8, not OpStfld, so this 3-line rule's own last
-        // matcher simply fails and leaves it for the rule below).
-        new PeepholeRule(
-            (ctx, w) => new OpSetfldConst(
-                w[0].RawParameter.ToString(),
-                w[1].RawParameter.ToString(),
-                w[2].RawParameter.ToString(),
-                w[2].Operation.Is16Bit(ctx, w[2])),
-            IsRefOrLocal,
-            l => l.Operation is OpLdConst,
-            l => l.Operation is OpStfld)
-            .AllowInlinedWindows(),
+        // obj.field = <8-bit literal>;
+        new Rule("a field set to an 8-bit constant")
+            .Match(RefOrLocal().As(Object), Const(Constant), Is<OpStfld>().As(Store))
+            .Emit(m => new OpSetfldConst(m[Object].RawParameter.ToString(), m[Constant].ToString(), m[Store].RawParameter.ToString(), m.Is16Bit(Store)))
+            .SafeInInlinedCode(),
 
         // obj.field = <16-bit literal>; -- Roslyn widens an int literal
         // with Conv_i8/Conv_u8 before a long/ulong field store, same
@@ -107,16 +91,9 @@ class ILSetFieldOptimizer : PeepholeOptimizerPass
         // computes the full 16-bit push at compile time once it sees the
         // following Conv_i8/Conv_u8, which is why the window has to look
         // past it rather than treating the constant as a single line).
-        new PeepholeRule(
-            (ctx, w) => new OpSetfldConst(
-                w[0].RawParameter.ToString(),
-                w[1].RawParameter.ToString(),
-                w[3].RawParameter.ToString(),
-                w[3].Operation.Is16Bit(ctx, w[3])),
-            IsRefOrLocal,
-            l => l.Operation is OpLdConst,
-            l => l.OpCode == ILOpCode.Conv_i8 || l.OpCode == ILOpCode.Conv_u8,
-            l => l.Operation is OpStfld)
-            .AllowInlinedWindows(),
+        new Rule("a field set to a 16-bit constant")
+            .Match(RefOrLocal().As(Object), Const(Constant), Widen(), Is<OpStfld>().As(Store))
+            .Emit(m => new OpSetfldConst(m[Object].RawParameter.ToString(), m[Constant].ToString(), m[Store].RawParameter.ToString(), m.Is16Bit(Store)))
+            .SafeInInlinedCode(),
     };
 }

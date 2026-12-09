@@ -1,14 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Metadata;
-using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
-// Replaces the three previously near-identical
-// ILMethodCompareEqualConstOptimizer / ILMethodCompareGreaterConstOptimizer /
-// ILMethodCompareGreaterUnsignedConstOptimizer classes, which differed only in
-// which IL compare opcode they matched and which asm macro suffix they emitted.
+// A comparison with a constant (`ldc; ceq/cgt/clt`): the constant becomes
+// the compare macro's parameter instead of being pushed.
 class ILMethodCompareConstOptimizer : PeepholeOptimizerPass
 {
     private static readonly (ILOpCode Op, string Macro)[] Ops =
@@ -20,14 +19,11 @@ class ILMethodCompareConstOptimizer : PeepholeOptimizerPass
         (ILOpCode.Clt_un, "compareLess_unsigned_const"),
     };
 
-    // The three originals also each re-checked "!lines[i].Optimized" as part of
-    // their own match condition; that's now handled once, centrally, by
-    // PeepholeOptimizerPass for every rule's start position.
-    protected override IEnumerable<PeepholeRule> Rules => Ops.Select(o =>
-        new PeepholeRule(
-            (ctx, w) => new OpArithmetic2(o.Macro),
-            l => l.Operation is OpLdConst,
-            l => l.OpCode == o.Op && string.IsNullOrEmpty(l.Label))
-            .WithRawParameter((ctx, w) => w[0].RawParameter)
-            .AllowInlinedWindows());
+    private static readonly Value Constant = new("constant");
+
+    protected override IEnumerable<Rule> Rules => Ops.Select(o =>
+        new Rule($"{o.Op} against a constant")
+            .Match(Const(Constant), Op(o.Op))
+            .Emit(m => Macro(o.Macro, m[Constant]))
+            .SafeInInlinedCode());
 }

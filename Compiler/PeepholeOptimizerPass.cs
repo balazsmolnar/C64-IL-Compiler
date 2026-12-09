@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 
+using Compiler.Peephole;
+
 namespace Compiler;
 
 // Shared skeleton for peephole optimizer passes: the Optimize-flag guard, the
@@ -13,7 +15,7 @@ namespace Compiler;
 // sequence another rule is hunting for.
 abstract class PeepholeOptimizerPass : ICompilerMethodPass
 {
-    protected abstract IEnumerable<PeepholeRule> Rules { get; }
+    protected abstract IEnumerable<Rule> Rules { get; }
 
     public void Execute(CompilerMethodContext context)
     {

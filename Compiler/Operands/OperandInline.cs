@@ -154,8 +154,8 @@ class OpInlineContinue : OpBase
 // own `this.field` access -- just generalized to an arbitrary compile-time
 // relPos instead of always assuming 1 (`this`). Built directly by
 // ILMethodInliningPass.TryBuildTrivialSubstitution, at splice-construction
-// time, deliberately NOT as a PeepholeRule: that pass's own blanket
-// SourceMethod guard (see PeepholeRule.TryApply's comment) exists because
+// time, deliberately NOT as a peephole Rule: that pass's own blanket
+// SourceMethod guard (see Peephole.Rule.TryApply's comment) exists because
 // a rule running later, over already-spliced lines, can't always tell
 // which method's ConvertParameter/VarIndex a window of operations
 // resolves against -- a non-issue here, since this fusion is decided with

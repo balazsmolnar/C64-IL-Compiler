@@ -2,6 +2,8 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Reflection.Metadata;
 using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
@@ -28,8 +30,7 @@ namespace Compiler;
 // Also, for any other constant divisor 3..255 (Div_un and Rem_un): a call
 // into a routine specialised for that divisor (OpDivConst, asm/helper/
 // arithmetic.asm's div_const8/16 and rem_const8/16), and Rem_un by a power
-// of two up to 256 becomes a mask. Every window requires the Div/Rem and
-// the Conv (a branch join would bring in another divisor) to be unlabelled.
+// of two up to 256 becomes a mask.
 class ILMethodDivConstOptimizer : PeepholeOptimizerPass
 {
     private static readonly Dictionary<int, int> ShiftForValue = new()
@@ -54,34 +55,30 @@ class ILMethodDivConstOptimizer : PeepholeOptimizerPass
         [32768] = 15,
     };
 
-    private static bool IsConst(ILOperation l, System.Func<int, bool> ok) =>
-        l.Operation is OpLdConst && l.RawParameter is int v && ok(v);
-
-    private static bool IsWiden(ILOperation l) =>
-        (l.OpCode == ILOpCode.Conv_i8 || l.OpCode == ILOpCode.Conv_u8) && string.IsNullOrEmpty(l.Label);
-
-    private static bool Is(ILOperation l, ILOpCode op) => l.OpCode == op && string.IsNullOrEmpty(l.Label);
-
     private static bool IsShift(int v) => ShiftForValue.ContainsKey(v);
     private static bool IsRoutineDivisor(int v) => v >= 3 && v <= 255 && !IsShift(v);
     private static bool IsMask(int v) => v >= 1 && v <= 256 && (v & (v - 1)) == 0;
 
-    // Each rule in an 8-bit form (constant straight into the op) and a
-    // 16-bit one (constant, Conv to 64-bit -- this compiler's 16 bits --,
-    // op).
-    private static IEnumerable<PeepholeRule> Both(System.Func<OpBase> build, System.Func<int, bool> constant, ILOpCode op, System.Func<int, object> parameter)
+    private static readonly Value Divisor = new("divisor");
+
+    // Each rule in an 8-bit form (the constant straight into the op) and a
+    // 16-bit one (the constant widened to 64 bits -- this compiler's 16 --
+    // first).
+    private static IEnumerable<Rule> Both(string what, System.Func<OpBase> build, System.Func<int, bool> divisor, ILOpCode op, System.Func<int, object> parameter)
     {
-        yield return new PeepholeRule((ctx, w) => build(), l => IsConst(l, constant), l => Is(l, op))
-            .WithRawParameter((ctx, w) => parameter((int)w[0].RawParameter))
-            .AllowInlinedWindows();
-        yield return new PeepholeRule((ctx, w) => build(), l => IsConst(l, constant), IsWiden, l => Is(l, op))
-            .WithRawParameter((ctx, w) => parameter((int)w[0].RawParameter))
-            .AllowInlinedWindows();
+        yield return new Rule(what + ", 8-bit")
+            .Match(Const(Divisor, divisor), Op(op))
+            .Emit(m => new Replacement(build()).WithParameter(parameter(m.Int(Divisor))))
+            .SafeInInlinedCode();
+        yield return new Rule(what + ", 16-bit")
+            .Match(Const(Divisor, divisor), Widen(), Op(op))
+            .Emit(m => new Replacement(build()).WithParameter(parameter(m.Int(Divisor))))
+            .SafeInInlinedCode();
     }
 
-    protected override IEnumerable<PeepholeRule> Rules =>
-        Both(() => new OpArithmetic2("#div_shift_const"), IsShift, ILOpCode.Div_un, v => ShiftForValue[v])
-        .Concat(Both(() => new OpDivConst("#div_const"), IsRoutineDivisor, ILOpCode.Div_un, v => v))
-        .Concat(Both(() => new OpDivConst("#rem_const"), IsRoutineDivisor, ILOpCode.Rem_un, v => v))
-        .Concat(Both(() => new OpArithmetic2("#rem_mask"), IsMask, ILOpCode.Rem_un, v => v - 1));
+    protected override IEnumerable<Rule> Rules =>
+        Both("unsigned divide by a power of two", () => new OpArithmetic2("#div_shift_const"), IsShift, ILOpCode.Div_un, v => ShiftForValue[v])
+        .Concat(Both("unsigned divide by a constant", () => new OpDivConst("#div_const"), IsRoutineDivisor, ILOpCode.Div_un, v => v))
+        .Concat(Both("unsigned remainder by a constant", () => new OpDivConst("#rem_const"), IsRoutineDivisor, ILOpCode.Rem_un, v => v))
+        .Concat(Both("unsigned remainder by a power of two", () => new OpArithmetic2("#rem_mask"), IsMask, ILOpCode.Rem_un, v => v - 1));
 }

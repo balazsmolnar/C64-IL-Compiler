@@ -1,35 +1,37 @@
 using System.Collections.Generic;
 using System.Reflection.Metadata;
 using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
-// if (x == 0)
+// if (x == 0) -- in a debug build Roslyn keeps the comparison in a
+// temporary:
 // IL_0054: ldloc.0
 // IL_0055: ldc.i4.0
 // IL_0056: ceq
 // IL_0058: stloc.s 7
 // IL_005a: ldloc.s 7
 // IL_005c: brfalse.s IL_0060
+// All of it is one compare-and-branch on x, when the temporary stored is
+// the one loaded and nothing else reads it (the fusion drops its store).
 class ILMethodBranchIfNotEqualOptimizer : PeepholeOptimizerPass
 {
-    protected override IEnumerable<PeepholeRule> Rules => new[]
+    private static readonly Local X = new("x"), Temporary = new("temporary");
+    private static readonly Value Constant = new("constant"), Target = new("target");
+
+    protected override IEnumerable<Rule> Rules => new[]
     {
-        // NOTE: the original code casts lines[i].Operation to OpLdloc unconditionally
-        // here even though the match also accepts OpLdloc_s, which are sibling types
-        // (not related by inheritance) -- an InvalidCastException if that branch is
-        // ever actually taken with an OpLdloc_s. Preserved as-is for behavioral
-        // fidelity; flagged separately, not fixed as part of this refactor.
-        new PeepholeRule(
-            (ctx, w) => new OpBranchIfNotEqual(
-                ((OpLdloc)w[0].Operation).VarIndex,
-                (int)w[1].RawParameter,
-                (string)w[5].RawParameter),
-            l => l.Operation is OpLdloc || l.Operation is OpLdloc_s,
-            l => l.Operation is OpLdConst,
-            l => l.OpCode == ILOpCode.Ceq,
-            l => l.Operation is OpStloc || l.Operation is OpStloc_s,
-            l => l.Operation is OpLdloc || l.Operation is OpLdloc_s,
-            l => l.OpCode == ILOpCode.Brfalse || l.OpCode == ILOpCode.Brfalse_s)
+        new Rule("branch unless a local equals a constant")
+            .Match(
+                Ldloc(X),
+                Const(Constant),
+                Op(ILOpCode.Ceq),
+                AnyStloc(Temporary),
+                AnyLdloc(Temporary),
+                Op(ILOpCode.Brfalse, ILOpCode.Brfalse_s).Param(Target))
+            .When(m => m.LoadCount(Temporary) == 1)
+            .Emit(m => new OpBranchIfNotEqual(m[X], m.Int(Constant), (string)m[Target])),
     };
 }

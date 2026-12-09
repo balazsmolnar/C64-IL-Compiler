@@ -22,7 +22,7 @@ namespace Compiler;
 // splicing happens on the RAW, pre-label, pre-stack-content Lines list, so
 // every one of those later passes just sees one bigger, well-formed method
 // and needs no special-casing of its own (see "the VarIndex hazard" in the
-// plan for the one real exception: PeepholeRule.TryApply's centralized
+// plan for the one real exception: Peephole.Rule.TryApply's centralized
 // guard, and the handful of SetStackContent/Is16Bit/SizeSuffix/
 // PromotedLocalSlot call sites in Operands/OperandBase.cs that now consult
 // operation.SourceMethod).
@@ -403,16 +403,16 @@ class ILMethodInliningPass : ICompilerMethodPass
     //
     // UPDATE: this USED TO say constant specialization doesn't also
     // unlock further const-folding inside the callee's own spliced body,
-    // because PeepholeRule.TryApply's blanket SourceMethod guard rejected
+    // because Peephole.Rule.TryApply's blanket SourceMethod guard rejected
     // a match the moment ANY line in its window came from a splice. That
-    // guard is now an opt-in per rule (PeepholeRule.AllowInlinedWindows) --
+    // guard is now an opt-in per rule (Peephole.Rule.SafeInInlinedCode) --
     // every rule whose built operation only ever reuses a matched line's
     // own already-resolved RawParameter/Pos/RelPos (never re-derives a raw
     // VarIndex against context.Method) has been individually audited and
     // marked safe, including ILMethodMulConstOptimizer/
     // ILMethodCompareConstOptimizer/ILPropertyGettterOptimizer/
     // ILSetFieldOptimizer and others -- see each one's own call site and
-    // PeepholeRule.AllowInlinedWindows's comment for the full reasoning.
+    // Peephole.Rule.SafeInInlinedCode's comment for the full reasoning.
     // So the claim this paragraph used to make is now FALSE: a specialized
     // constant feeding a Mul/compare inside a spliced body DOES fuse, the
     // same as it would unspliced -- confirmed via

@@ -221,7 +221,7 @@ class Program
                         // chain of them (plus any OpPushFldAt
                         // ILMethodInliningPass built earlier) that read
                         // the same object back to back -- see its own
-                        // comment for why it's not a PeepholeRule.
+                        // comment for why it's not a peephole Rule.
                         new ILMethodCachedFieldAccessPass(),
                         // Also wants ILPropertyGettterOptimizer's/
                         // ILMethodCachedFieldAccessPass's fused field reads

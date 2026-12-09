@@ -2,37 +2,38 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Metadata;
 using Compiler.Ops;
+using Compiler.Peephole;
+using static Compiler.Peephole.Patterns;
 
 namespace Compiler;
 
 class ILPropertyGettterOptimizer : PeepholeOptimizerPass
 {
-    // IL_0001: ldarg.0
-    // IL_0002: ldfld uint32 Player::x_
-    // IL_0007: stloc.0
-    // // (no C# code)
-    // IL_0008: br.s IL_000a
-    // IL_000a: ldloc.0
-    protected override IEnumerable<PeepholeRule> Rules => new[]
-    {
-        new PeepholeRule(
-            (ctx, w) => new OpPushFld(w[0].RawParameter.ToString(), w[1].RawParameter.ToString(), w[1].Operation.Is16Bit(ctx, w[1]), w[1].StackContent.Last() == typeof(float)),
-            l => l.Operation is OpLdarg,
-            l => l.Operation is OpLdfld,
-            l => l.Operation is OpStloc,
-            l => l.OpCode == ILOpCode.Br_s,
-            l => l.Operation is OpLdloc)
-            .AllowInlinedWindows(),
+    private static readonly Line Object = new("object"), Field = new("field");
 
-        // NOTE: original never set StackContent for this second, shorter pattern
-        // (leaving it null, ILOperation's default) -- preserved via the override
-        // below rather than defaulting to the last matched line's StackContent.
-        new PeepholeRule(
-            (ctx, w) => new OpPushFld(w[0].RawParameter.ToString(), w[1].RawParameter.ToString(), w[1].Operation.Is16Bit(ctx, w[1]), w[1].StackContent.Last() == typeof(float)),
-            l => l.OpCode == ILOpCode.Ldarg_0,
-            l => l.Operation is OpLdfld)
-            .WithStackContent(w => null)
-            .AllowInlinedWindows(),
+    private static OpPushFld PushField(Match m) =>
+        new(m[Object].RawParameter.ToString(), m[Field].RawParameter.ToString(), m.Is16Bit(Field), m[Field].StackContent.Last() == typeof(float));
+
+    protected override IEnumerable<Rule> Rules => new[]
+    {
+        // A property getter's body in a debug build:
+        // IL_0001: ldarg.0
+        // IL_0002: ldfld uint32 Player::x_
+        // IL_0007: stloc.0
+        // IL_0008: br.s IL_000a
+        // IL_000a: ldloc.0
+        new Rule("a getter returning a field")
+            .Match(Is<OpLdarg>().As(Object), Is<OpLdfld>().As(Field), Is<OpStloc>(), Op(ILOpCode.Br_s), Is<OpLdloc>())
+            .Emit(m => PushField(m))
+            .SafeInInlinedCode(),
+
+        // this.field. No stack content (left null): IPushFldOperation.
+        // IsFloat/Is16BitField is what consumers of a fused field read
+        // check instead (see the next rule).
+        new Rule("a field of this")
+            .Match(Op(ILOpCode.Ldarg_0).As(Object), Is<OpLdfld>().As(Field))
+            .Emit(m => new Replacement(PushField(m)).WithStack(null))
+            .SafeInInlinedCode(),
 
         // Generalizes the rule above beyond `this` specifically: any
         // reference held in a local or a parameter (IL guarantees Ldfld's
@@ -48,17 +49,15 @@ class ILPropertyGettterOptimizer : PeepholeOptimizerPass
         // real reflection Type (not just IsFloat/Is16Bit booleans) is
         // already sitting in the Ldfld's own StackContent (OpLdfld.
         // SetStackContent), which is exactly what OpPushFldAt's
-        // constructor wants. Left at null StackContent same as the rule
-        // above, for the same reason: IPushFldOperation.IsFloat/
+        // constructor wants. Left at null StackContent, as the rule above: IPushFldOperation.IsFloat/
         // Is16BitField (not StackContent) is what every consumer of a
         // fused field read -- ILMethodCachedFieldAccessPass,
         // ILMethodFloatOperandFusionOptimizer, ILMethodIntOperandFusionOptimizer
         // -- already knows to check instead.
-        new PeepholeRule(
-            (ctx, w) => new OpPushFldAt(w[0].RawParameter.ToString(), w[1].RawParameter.ToString(), w[1].StackContent.Last()),
-            l => l.Operation is OpLdloc || l.Operation is OpLdloc_s || l.Operation is OpLdarg || l.Operation is OpLdarg_s,
-            l => l.Operation is OpLdfld)
-            .WithStackContent(w => null)
-            .AllowInlinedWindows(),
+        new Rule("a field of a local or a parameter")
+            .Match(Either(Is<OpLdloc>(), Is<OpLdloc_s>(), Is<OpLdarg>(), Is<OpLdarg_s>()).As(Object), Is<OpLdfld>().As(Field))
+            .Emit(m => new Replacement(new OpPushFldAt(m[Object].RawParameter.ToString(), m[Field].RawParameter.ToString(), m[Field].StackContent.Last()))
+                .WithStack(null))
+            .SafeInInlinedCode(),
     };
 }

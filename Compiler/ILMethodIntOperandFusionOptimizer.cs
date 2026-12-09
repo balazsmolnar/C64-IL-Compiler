@@ -46,7 +46,7 @@ namespace Compiler;
 // shaped versus the 1-operand truthiness case's 81%), and extending to
 // the output side (particularly given the register-vs-zp-byte asymmetry
 // above) is real additional complexity this pass doesn't attempt. Not a
-// PeepholeRule, for the same reason ILMethodFloatOperandFusionOptimizer
+// a peephole Rule, for the same reason ILMethodFloatOperandFusionOptimizer
 // isn't one -- see that class's own comment.
 class ILMethodIntOperandFusionOptimizer : ICompilerMethodPass
 {
@@ -110,8 +110,8 @@ class ILMethodIntOperandFusionOptimizer : ICompilerMethodPass
     // already-resolved RawParameter/Pos/RelPos/OpCode/Label
     // (IntOperandCopy, Compiler/Operands/OperandIntFusion.cs), never
     // re-derived from a raw VarIndex against context.Method -- see
-    // PeepholeRule.AllowInlinedWindows's comment for the full reasoning
-    // this mirrors (this pass isn't PeepholeRule-based, so it carries the
+    // Peephole.Rule.SafeInInlinedCode's comment for the full reasoning
+    // this mirrors (this pass isn't peephole-rule-based, so it carries the
     // same guarantee by simply never having added the exclusion).
     private static bool IsFusableInt8Leaf(CompilerMethodContext context, ILOperation l)
     {

@@ -109,7 +109,6 @@ static class LookalikeHelpers
     }
 }
 
-// The flag arguments are ints: the test harness passes no bools.
 [TestFixture]
 public class PeepholeLookalikeTests
 {
@@ -141,22 +140,22 @@ public class PeepholeLookalikeTests
         return LookalikeHelpers.CopyMinusOne(x);
     }
 
-    [TestCase(3, 0, ExpectedResult = 3)]
-    [TestCase(30, 0, ExpectedResult = 50)]
-    [TestCase(3, 1, ExpectedResult = 43)]
-    [TestCase(30, 1, ExpectedResult = 90)]
-    public int CompareStoredThenBranchOnAnotherFlag(int x, int flag)
+    [TestCase(3, false, ExpectedResult = 3)]
+    [TestCase(30, false, ExpectedResult = 50)]
+    [TestCase(3, true, ExpectedResult = 43)]
+    [TestCase(30, true, ExpectedResult = 90)]
+    public int CompareStoredThenBranchOnAnotherFlag(int x, bool flag)
     {
-        return LookalikeHelpers.LessThenOtherFlag(x, flag != 0);
+        return LookalikeHelpers.LessThenOtherFlag(x, flag);
     }
 
-    [TestCase(0, 0, ExpectedResult = 40)]
-    [TestCase(7, 0, ExpectedResult = 67)]
-    [TestCase(0, 1, ExpectedResult = 1)]
-    [TestCase(7, 1, ExpectedResult = 27)]
-    public int EqualStoredThenBranchOnAnotherFlag(int x, int flag)
+    [TestCase(0, false, ExpectedResult = 40)]
+    [TestCase(7, false, ExpectedResult = 67)]
+    [TestCase(0, true, ExpectedResult = 1)]
+    [TestCase(7, true, ExpectedResult = 27)]
+    public int EqualStoredThenBranchOnAnotherFlag(int x, bool flag)
     {
-        return LookalikeHelpers.EqualThenOtherFlag(x, flag != 0);
+        return LookalikeHelpers.EqualThenOtherFlag(x, flag);
     }
 
     [TestCase(ExpectedResult = 5 * 16 + 6)]

@@ -13,12 +13,19 @@ public static class EmulatorArgumentMarshaling
     // Writes one test-method-argument value at `pointer`, advancing it past
     // the bytes written -- identical body to RunInEmulatorAspect's former
     // CopyMethodArgumentsToEmulator loop, just factored to run per-value.
-    // Note this intentionally has no case for every possible parameter type
-    // (e.g. bool, string) -- it only supports what the real test suite has
-    // ever actually exercised. Silently writing nothing for an unsupported
-    // type matches the exact pre-refactor behavior.
+    // Any other type throws: writing nothing for it would shift every
+    // later argument, and the test would quietly run on wrong inputs.
     public static void WriteArgument(Emulator emulator, ref int pointer, object value)
     {
+        if (value is not (int or uint or long or ulong or float or bool))
+            throw new NotSupportedException($"A test argument of type {value?.GetType().Name ?? "null"} can't be passed to the emulator.");
+
+        if (value is bool)
+        {
+            // One byte, 0 or 1 (a C# bool on the C64).
+            emulator.SetMemory(pointer++, (bool)value ? (byte)1 : (byte)0);
+        }
+
         if (value is int)
         {
             int v = (int)value;

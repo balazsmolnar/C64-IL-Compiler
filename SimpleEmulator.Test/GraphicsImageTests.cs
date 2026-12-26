@@ -83,6 +83,7 @@ Flag_Screen_RemapCellColors = 1
 Flag_Screen_MirrorCells = 1
 Flag_Screen_MirrorCellColors = 1
 Flag_Screen_SetScrollX = 1
+Flag_SpriteCollection_DrawText = 1
 GRAPHICS_HIGH = 1
 IMAGE_ZX0 = 1
 IO_IMAGE_BYTES = 1
@@ -149,6 +150,17 @@ Harness_SetScrollX
     lda Harness_Args
     pha
     jsr Screen_SetScrollX
+    brk
+Harness_SpriteText          ; args: data, text (addresses, pushed high byte first)
+    lda Harness_Args+1
+    pha
+    lda Harness_Args
+    pha
+    lda Harness_Args+3
+    pha
+    lda Harness_Args+2
+    pha
+    jsr SpriteCollection_DrawText
     brk
 Harness_SetPixel
     lda #$06
@@ -306,6 +318,30 @@ Harness_End
         AssertPlane("colour RAM", ColorRam, 1000, c.ColourBytes, 0x05, 0x0F, index);
         Assert.That(emulator.GetMemory(1) & 7, Is.EqualTo(6), $"case {index}: the KERNAL ROM must be banked back in afterwards");
         return ports;
+    }
+
+    [Test]
+    public void SpriteDrawText_Flips_Up_To_Six_Glyphs_Across_Two_Frames()
+    {
+        const int Font = 0x0800, Frames = 0x5000, Text = 0x5100;
+        var glyphs = Enumerable.Range(0, 1024).Select(i => (byte)(i * 37 + (i >> 8))).ToArray();
+        foreach (var text in new[] { new byte[] { 1, 63, 32, 2, 127, 5, 6 }, new byte[] { 9, 8, 7, 4 }, new byte[] { 3 }, new byte[0] })
+        {
+            emulator = new Emulator();
+            emulator.LoadPrg(prgPath);
+            emulator.SetMemory(Font, glyphs);
+            Fill(Frames, 128, 0xF0);
+            emulator.SetMemory(Text, text.Append((byte)0).ToArray());
+            int data = Frames + 3 * 5;          // from the sixth pixel row
+            Run("Harness_SpriteText", (byte)(data & 0xFF), (byte)(data >> 8), Text & 0xFF, Text >> 8);
+
+            var want = Enumerable.Repeat((byte)0xF0, 128).ToArray();
+            for (int c = 0; c < Math.Min(6, text.Length); c++)      // (a seventh is ignored)
+                for (int row = 0; row < 8; row++)
+                    want[15 + row * 3 + c % 3 + c / 3 * 64] ^= glyphs[text[c] * 8 + row];
+            for (int i = 0; i < 128; i++)
+                Assert.That(Ram(Frames + i), Is.EqualTo(want[i]), $"text of {text.Length}, byte {i}");
+        }
     }
 
     [Test]

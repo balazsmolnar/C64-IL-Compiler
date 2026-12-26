@@ -49,6 +49,16 @@ namespace C64Lib
         // is). Sets position, frame, colour and multicolour/hi-res of each;
         // VisibleMask says which sprites are shown.
         public void PlaceGroup(uint first, uint count, ulong x, uint y, uint[] parts, uint offset) { }
+
+        // Text in sprites (bitmap programs): draws up to 6 characters of the
+        // DrawText font, 8x8 each, into hi-res sprite data, three to a frame
+        // and on into the frame after it. `data` is the address of the text's
+        // first pixel row: C64Address.FromLabel("spt_Name") + 3 * row. The
+        // pixels are flipped, not set: on an empty frame the letters appear,
+        // on a filled one they are cut out of it, and drawing the same text
+        // again takes it away. The frames must be in ordinary memory: sheets
+        // past the 64 frames stored under the I/O area (RawSprites Order).
+        public void DrawText(ulong data, string text) { }
     }
 
     public class Sprite

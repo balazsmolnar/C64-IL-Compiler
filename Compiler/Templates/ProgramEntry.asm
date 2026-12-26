@@ -120,14 +120,14 @@ OBJ_TABLES_FALLBACK = PROGRAM_LIMIT
 ; $0800-$0bff: then only half the tables fit, at $0c00 (and none in the
 ; double-buffered layout).
 .if !GRAPHICS_DOUBLE_BUFFER
-.if Flag_Screen_DrawText
+.if Flag_Screen_DrawText | Flag_SpriteCollection_DrawText
 OBJ_TABLES_LOW = $0c00
 OBJ_TABLES_LOW_ALL = 0
 .else
 OBJ_TABLES_LOW = $0800
 OBJ_TABLES_LOW_ALL = 1
 .endif
-.elsif !Flag_Screen_DrawText
+.elsif !(Flag_Screen_DrawText | Flag_SpriteCollection_DrawText)
 OBJ_TABLES_LOW = $0800
 OBJ_TABLES_LOW_ALL = 0
 .endif
@@ -204,8 +204,8 @@ Sprite_Init_Skip
 .endif
 .endif
 
-.if Flag_Screen_DrawText
-; Screen.DrawText's font: the character ROM copied into RAM.
+.if Flag_Screen_DrawText | Flag_SpriteCollection_DrawText
+; Screen.DrawText's (and Sprites.DrawText's) font: the character ROM copied into RAM.
 jsr Graphics_InitFont
 .endif
 

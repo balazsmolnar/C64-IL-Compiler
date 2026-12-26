@@ -37,6 +37,7 @@ Flag_Screen_MirrorCells = 0
 Flag_Screen_MirrorCellColors = 0
 Flag_Screen_SetScrollX = 0
 Flag_Screen_DrawText = 0
+Flag_SpriteCollection_DrawText = 0
 Flag_Screen_DrawTiles = 0
 Flag_Screen_DrawFontText = 0
 Flag_Screen_FontTextWidth = 0
@@ -3939,7 +3940,8 @@ Image_Lz_GetByte:
 ; startup (called by the entry file); a program may overwrite glyphs with
 ; its own.
 ; ---------------------------------------------------------------------------
-.if Flag_Screen_DrawText
+GRAPHICS_HAS_FONT = Flag_Screen_DrawText | Flag_SpriteCollection_DrawText
+.if GRAPHICS_HAS_FONT
 Graphics_Font = $0800
 
 zp_text_ptr_low    = zp_gfx_endx_low   ; $0A  the string
@@ -3975,6 +3977,7 @@ Graphics_InitFont_Loop:
     cli
     rts
 
+.if Flag_Screen_DrawText
 Screen_DrawText:
     #stack_save_return_adress zp_tmp1_low
     #stack_pull_int zp_text_matrix
@@ -4041,6 +4044,59 @@ Screen_DrawText_Row:
     bne Screen_DrawText_Char
 Screen_DrawText_Done:
     #stack_return_to_saved_address zp_tmp1_low
+.endif
+
+; SpriteCollection.DrawText(data, text): up to 6 characters into the hi-res
+; sprite frames at `data` (see C64Lib/Sprites.cs), flipping their pixels.
+.if Flag_SpriteCollection_DrawText
+.cerror GRAPHICS_HIGH == 0, "Sprites.DrawText needs the high graphics layout: bitmap graphics without double buffering."
+SpriteCollection_DrawText:
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_pointer zp_text_ptr_low
+    #stack_pull_pointer zp_text_dst_low
+    ldy #0
+SpriteCollection_DrawText_Char:
+    sty zp_text_index
+    lda (zp_text_ptr_low),y
+    beq SpriteCollection_DrawText_Done
+    ldx #0                        ; glyph = Graphics_Font + character*8
+    stx zp_text_glyph_high
+    asl
+    asl
+    rol zp_text_glyph_high
+    asl
+    rol zp_text_glyph_high
+    sta zp_text_glyph_low
+    lda zp_text_glyph_high
+    ora #>Graphics_Font
+    sta zp_text_glyph_high
+    lda sprite_text_column,y      ; X = its first byte: 0, 1, 2, 64, 65, 66
+    tax
+    ldy #0
+SpriteCollection_DrawText_Row:
+    lda (zp_text_glyph_low),y
+    sty zp_text_matrix
+    pha
+    txa
+    tay
+    pla
+    eor (zp_text_dst_low),y
+    sta (zp_text_dst_low),y
+    inx
+    inx
+    inx
+    ldy zp_text_matrix
+    iny
+    cpy #8
+    bne SpriteCollection_DrawText_Row
+    ldy zp_text_index
+    iny
+    cpy #6
+    bne SpriteCollection_DrawText_Char
+SpriteCollection_DrawText_Done:
+    #stack_return_to_saved_address zp_tmp1_low
+sprite_text_column .byte 0, 1, 2, 64, 65, 66
+.endif
 .endif
 
 ; ---------------------------------------------------------------------------

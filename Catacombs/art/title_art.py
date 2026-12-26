@@ -161,85 +161,66 @@ BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 # ---------------------------------------------------------------------------
 # Wall tiles, 8x16 (16x16 hi-res pixels), lit from the top left
 # ---------------------------------------------------------------------------
-FEMUR = [".aa..ab.",
-         "aaab.abb",
-         "aaab.bbc",
-         "aaabbbbc",
-         "aabbbbbc",
-         "aabbbbcc",
-         "abbbbbcc",
-         "abbbbbcc",
-         "abbbbccc",
-         "abbbbccc",
-         ".bbbccc.",
-         ".bb..cc.",
-         "..b..c..",
-         "........"]
-CONDYLE = [".aab.ab.",
-           "aaabaabc",
-           "aaabbabc",
-           "aabbbbbc",
-           "aabbbbbc",
-           "abbbbbcc",
-           "abbbbbcc",
-           "abbbbbcc",
-           "abbbbccc",
-           ".bbbcccc",
-           ".bbbccc.",
-           "..bccc..",
-           "........"]
-HUMERUS = ["..aab...",
-           ".aaabb..",
-           "aaabbbc.",
-           "aabbbbc.",
-           "abbbbcc.",
-           "abbbccc.",
-           ".bbccc..",
-           "..cc....",
-           "........"]
-RUBBLE = ["........",
-          ".ab..ab.",
-          "abbcabbc",
-          ".cc..cc.",
-          "........"]
-SKULL = ["..aaab..",
+SKULL = ["..aaaa..",
          ".aaaabb.",
+         "aaaaabbb",
          "aaaabbbc",
-         "aaabbbbc",
          "aabbbbbc",
-         "abcbbccc",
-         "a..bb..c",
-         "a...b..c",
-         "ab..b..c",
-         "abbb.bbc",
-         ".bb...c.",
-         ".bbb.bc.",
-         ".b.b.b..",
-         "..c.c.c.",
+         "b..bb..c",
+         "b..ab..c",
+         "b..ab..c",
+         "bbb..bbc",
+         ".bb..bc.",
+         ".bbbbcc.",
+         "..a.b.c.",
+         "..a.b.c.",
+         "..bbbc..",
          "........"]
-SKULL34 = ["..aaab..",
-           ".aaabbb.",
+SKULL34 = ["..aaab..",      # turned to the right, the jaw gone
+           ".aaaabb.",
+           "aaaabbbb",
            "aaabbbbc",
            "aabbbbbc",
-           "abbbbbcc",
-           "abbcbccc",
-           "ab..b..c",
-           "ab..b..c",
-           "abb.bb.c",
-           ".abbb.cc",
-           "..bb..c.",
-           "..bbb.c.",
-           "..b.b.c.",
-           "...c.c..",
+           "abb..b..",
+           "abb..b..",
+           "abbb.bb.",
+           "abbbb..c",
+           ".bbbbbcc",
+           "..cb.b.c",
+           "...b.b..",
            "........"]
+KNOBS = [".aa..ab.",        # two bone ends, one on the other, seen end on
+         "aaabaabc",
+         "aabbabbc",
+         "abbcbbcc",
+         "abb..bcc",
+         ".bc..cc.",
+         "........",
+         ".ab..aa.",
+         "aabbaabc",
+         "abbbabbc",
+         "abbcbbcc",
+         "abc..bcc",
+         ".bc..cc.",
+         "........"]
 RUBBLE = ["........",
           ".ab..ab.",
           "abbcabbc",
           ".cc..cc.",
           "........"]
+# A long bone lying across two tiles (16 wide): its ends knuckled, its shaft
+# thin and round. Two of them to a course.
+LONG = [".aa..........aa.",
+        "aaab........aaab",
+        "aabbaaaaaaaaabbb",
+        "abbbbbbbbbbbbbbc",
+        "abbbcccccccccbbc",
+        "abbc........abbc",
+        ".cc..........cc."]
+LONG2 = LONG + ["." * 16] + LONG + ["." * 16]
 
 # Courses of the wall: (top cell row, kind). Each course is 2 cell rows.
-COURSES = [(5, 'k'), (7, 's'), (9, 'k'), (11, 'k'), (13, 's'), (15, 'k')]
+COURSES = [(5, 's'), (7, 'k'), (9, 's'), (11, 'k'), (13, 's'), (15, 'k')]
 FLOOR_Y = 144
 CX = 79.5                              # the gate's axis
 SPRING_Y = 108                         # where the arch starts
@@ -252,8 +233,8 @@ JAMB_L = (57, 63)                      # mc x range of the left jamb
 # tiles carry their own offsets inside their 8x16 frames, so bones do not sit
 # on an exact grid either.
 COURSE_TILES = {
-    'k': ['FEMUR', 'CONDYLE', 'FEMUR_LOW', 'HUMERUS', 'FEMUR', 'CONDYLE_LOW', 'FEMUR', 'HUMERUS_LOW', 'CONDYLE', 'GAP'],
-    's': ['SKULL', 'SKULL34', 'SKULL', 'FEMUR', 'SKULL', 'SKULL34', 'CONDYLE'],
+    'k': ['LONG_L', 'LONG_R', 'KNOBS', 'LONG_L', 'LONG_R', 'LONG_L', 'LONG_R', 'KNOBS'],
+    's': ['SKULL', 'SKULL', 'SKULL34', 'SKULL', 'KNOBS', 'SKULL', 'SKULL34'],
 }
 
 
@@ -264,10 +245,8 @@ def shifted(tile, dx, dy):
 
 
 TILES = {
-    'FEMUR': shifted(FEMUR, 0, 1), 'FEMUR_LOW': shifted(FEMUR, 0, 2),
-    'CONDYLE': shifted(CONDYLE, 0, 1), 'CONDYLE_LOW': shifted(CONDYLE, 0, 3),
-    'HUMERUS': shifted(HUMERUS, 1, 3), 'HUMERUS_LOW': shifted(HUMERUS, 0, 5), 'GAP': None,
-    'SKULL': shifted(SKULL, 0, 0), 'SKULL34': shifted(SKULL34, 0, 1),
+    'LONG_L': shifted([r[:8] for r in LONG2], 0, 0), 'LONG_R': shifted([r[8:] for r in LONG2], 0, 0),
+    'KNOBS': shifted(KNOBS, 0, 1), 'SKULL': shifted(SKULL, 0, 0), 'SKULL34': shifted(SKULL34, 0, 1),
 }
 
 

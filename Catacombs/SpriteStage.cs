@@ -6,9 +6,9 @@ namespace Catacombs;
 // on the floor, each made of up to three sprites (PARTS):
 //
 //   Player   the adventurer: hi-res torchlight overlay, top half, legs
-//   Feature  what the room holds: its guardian (two sprites) or a pickup
-//            (glint + item); never both (see Monster.cs)
-//   Crawler  the spider on the floor
+//   Feature  what the room holds: its guardian (two sprites) or something
+//            lying there (glint + item); see Feature.cs
+//   Crawler  the spider on the floor, or the Reaper (Vermin.cs)
 //   Flyer    the bat, only where there is no Feature (six sprites in all)
 //
 // An actor is placed by the point between its feet, in bitmap pixels (what
@@ -23,7 +23,8 @@ namespace Catacombs;
 // frame to frame and one neighbouring pair is put right per frame, which is
 // enough: actors pass each other one at a time, slowly.
 //
-// Sprites 6 and 7 are never touched (they belong to the combat screen).
+// Sprites 6 and 7 are the speech bubble (Bubble.cs), and in the encounter
+// the guardian's eyes.
 static class SpriteStage
 {
     // Actors, as the offset of their first part in Parts.
@@ -34,7 +35,7 @@ static class SpriteStage
     public const uint Dx = 0, Dy = 1, Frame = 2, Color = 3;
     public const uint Multi = 0x80;         // in a part's colour: a multicolour sprite
 
-    public static uint Mc, Hi;              // first frame of the Chars / CharsHi sheets
+    public static uint Mc, Hi, Things;      // first frame of the Chars / CharsHi / Things sheets
 
     public static ulong[] X;                // per actor (index = actor / 16): the feet, bitmap x
     public static uint[] Y;                 //   bitmap y; 0 = not on stage
@@ -54,6 +55,7 @@ static class SpriteStage
     {
         Mc = (uint)C64Address.FromLabel("frm_Chars");
         Hi = (uint)C64Address.FromLabel("frm_CharsHi");
+        Things = (uint)C64Address.FromLabel("frm_Things");
         X = new ulong[4];
         Y = new uint[4];
         Count = new uint[4];
@@ -117,5 +119,6 @@ static class SpriteStage
             }
         }
         C64.Sprites.VisibleMask = (C64.Sprites.VisibleMask & 0xC0) | Shown[slot];
+        Bubble.Update();
     }
 }

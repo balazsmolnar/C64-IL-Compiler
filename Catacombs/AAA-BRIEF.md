@@ -21,27 +21,44 @@ flicker, consistent light and palette.
   (video matrix hi/lo nibble + colour RAM) chosen freely per 8x8 cell.
   Shade with dithering, in the classic C64 luminance ramps
   (black -> blue/brown -> dark grey/red -> mid grey/... -> white).
-- Rooms differ by a palette theme (cold stone, mossy green, blood/rust,
-  violet crypt...) and by props, not by a flat background colour.
+- Rooms differ by a palette theme (moss, ash, rust, violet crypt, bone,
+  slime) and by props, not by a flat background colour.
 - Everything is drawn from the same light direction and with the same
   outline/shading conventions as the rooms.
 
 ## Screen layout (fixed, so parallel work doesn't collide)
 
 - Rows 0-20 (y 0..167): the room viewport, full width.
-- Rows 21-24 (y 168..199): the status panel (health, treasure, weapon,
-  minimap). Nothing but the HUD draws there; the HUD draws nowhere else.
+- Rows 21-24 (y 168..199): the status panel (health, relics, weapon,
+  score, a skull with opinions, minimap). Nothing but the HUD draws there; the HUD draws nowhere else.
 
 ## Gameplay (keep)
 
 One room on screen at a time, fixed north-up perspective view; the player
-is a hardware sprite walking freely with W/A/S/D, SPACE crosses a door.
+is a hardware sprite walking freely with W/A/S/D or a joystick in port 2;
+SPACE or fire crosses a door, and swings at a chest in reach.
 Monsters guard rooms, and are fought in a real-time duel of timing
 (`Encounter.cs`: the player, seen from behind, moves with A/D below the
 guardian, dodges the embers it spits and the claws it sweeps, and strikes
 from right under it by holding SPACE and letting go on the blade's flash);
-treasure and weapons are picked up. These
-may be extended (joystick, more content, win/lose flow) but not replaced.
+treasure and weapons are picked up. These may be extended but not
+replaced.
+
+A run is an endless descent. Every floor is a new random maze (`Maze.cs`;
+3x3, 4x4, then 5x5 nodes) with three relics in dead ends, each behind a
+guardian; bring them back to the entrance and there is one more floor.
+What makes it hard to stop:
+
+- the greed streak (`Score.cs`): every prize in a row pays one time more,
+  up to x9; being hurt once resets it;
+- the Reaper (`Vermin.cs`): stay too long, or take the last relic, and he
+  wakes, the music speeds up and he follows through the walls;
+- the chests (`Feature.cs`), one in three or so a mimic: it licks its teeth
+  now and then, bites whoever walks into it, and pays well if hit first.
+
+The jokes live in `Quips.cs` (speech bubbles), `TitleScreen.cs` (epitaphs,
+ranks) and the panel's skull (`Hud.Skull`). Keep them short, and never let
+one hold up the game.
 
 ## Technical rules
 
@@ -77,6 +94,10 @@ from power-on. Several of these can run at once; never call
 `vice-launch.ps1`/`vice-close.ps1` without `-KeepOthers`/`-ProcessId`,
 since the plain forms kill every VICE on the machine, including other
 agents'. Animation is judged from several shots a few hundred ms apart.
+Quicker, and for several scenes side by side: `python
+tools/catacombs-scenes.py ENC PLAY@20,90,240` (warp mode, pictures at the
+given emulated seconds, one contact sheet per scene). `PLAY` is the game
+playing itself (`Bot.cs`): run it after any change to the game's flow.
 The first frames after launch can contain a stray keypress from VICE's
 own autostart typing; that is not a game bug.
 
@@ -90,14 +111,13 @@ graphics APIs, asset tools and memory map.
 | Part | Owns | New-byte budget | Sprites |
 |---|---|---|---|
 | Rooms | `DungeonView.cs`, `RoomProjection.cs`, `Maze.cs` colours, doors, torches, room transitions | 6 KB | none |
-| Characters | `PlayerSprite.cs`, `Spider.cs`, `SpriteStage.cs`, `Sprites.cs`, `Item.cs`, `Weapon.cs`, the patrolling monster in `Monster.cs` | 2 KB + 48 frames | hardware sprites 0-5 |
+| Characters | `PlayerSprite.cs`, `Vermin.cs`, `SpriteStage.cs`, `Sprites.cs`, `Feature.cs`, `Bubble.cs` | 2 KB + 48 frames | hardware sprites 0-5, the bubble 6-7 |
 | HUD | `Hud.cs`, `Minimap.cs`, rows 21-24 | 1.5 KB | none |
-| Combat | the encounter screen (`Monster.Render`, health bars, `Program.Combat` presentation) | 4 KB + 8 frames | 6-7, and only during combat |
+| Combat | the encounter screen (`Encounter.cs`, `Program.Combat`) | 4 KB + 8 frames | 6-7, and only during combat |
 | Title/flow | title, game over, victory screens, game flow around `Main` | 4 KB + 8 frames | any, only on its own screens |
 | Audio | `Audio.cs`, music driver | 4 KB | none |
 
-Budgets are hard: about 25 KB is free in total for everyone's code,
-assets and the heap. Deleting prototype code you replace earns bytes back.
+Budgets are hard, and nearly spent (see `TECH.md`, "Free memory"). Deleting prototype code you replace earns bytes back.
 
 ## Room geometry (fixed, so sprites and rooms agree)
 

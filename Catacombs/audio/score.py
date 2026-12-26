@@ -17,11 +17,12 @@ Filter values are chosen on the 8580 SID (VICE's default model).
 """
 
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools'))
-from sidmusic import Score, T, LOOP  # noqa: E402
+from sidmusic import Score, T, LOOP, note_number  # noqa: E402
 
 PULSE, SAW, TRI, NOISE = 0x41, 0x21, 0x11, 0x81
 
@@ -36,6 +37,20 @@ def bars(pattern, chords):
             last = trans
         out.append(pattern.replace('%', quality))
     return out
+
+
+def phrase(texts, chords):
+    """The same as `bars`, but as the text of ONE pattern: `texts` (one bar's
+    text, or a dict of them by quality) once per chord, transposed. Costs
+    more bytes than bars() in all but none of the order lists' 256."""
+    names = ['c-', 'c#', 'd-', 'd#', 'e-', 'f-', 'f#', 'g-', 'g#', 'a-', 'a#', 'b-']
+
+    def move(m, trans):
+        n = note_number(m.group(0)) + trans
+        return names[n % 12] + str(n // 12)
+    return ' | '.join(
+        re.sub(r'(?<![@\w])[a-g][-#b]\d', lambda m: move(m, trans), texts[quality] if quality else texts)
+        for trans, quality in chords)
 
 
 def build(test=False):
@@ -128,6 +143,23 @@ def build(test=False):
                  wave=[(PULSE, 'e-5'), (0, 'a-5'), (0, 'e-6'), (0, 'a-6')])
     s.effect('pickup', 'fx_pickup', 'e-5', 30)
 
+    # Coin: two quick notes, a fourth apart. The game plays it a step higher
+    # for every prize in a row (Audio.Coin writes its note).
+    s.instrument('fx_coin', ad=0x09, sr=0x07, wspd=3, pw=0x400, pws=0x40, gate=9,
+                 wave=[(PULSE, 12), (0, 17)])
+    s.effect('coin', 'fx_coin', 'a-4', 20)
+
+    # Splat: a spider under a boot -- a wet slap, falling.
+    s.instrument('fx_splat', ad=0x07, sr=0x04, slide=-300, gate=3,
+                 wave=[(NOISE, 'g-5'), (PULSE, 'g-4'), (NOISE, 'c-5'), (0, 'g-4')], pw=0x800)
+    s.effect('splat', 'fx_splat', 'c-4', 11)
+
+    # Gulp: something going down, twice.
+    s.instrument('fx_gulp', ad=0x07, sr=0xA5, wspd=2, slide=60, gate=6,
+                 wave=[(TRI, 'c-4'), (0, 'e-4'), (0, 'a-4'), (0x10, 'a-4'), (0x10, 'c-4'), (TRI, 'd-4'),
+                       (0, 'g-4'), (0, 'c-5')])
+    s.effect('gulp', 'fx_gulp', 'c-4', 24)
+
     # Weapon: a blade drawn -- noise, then a high shimmer sliding upwards.
     s.instrument('fx_weapon', ad=0x0A, sr=0x06, pw=0x600, pws=0x90, slide=60, gate=12,
                  wave=[(NOISE, 'c-7'), (PULSE, 'e-6'), (0, 'b-6'), ('jump', 1)])
@@ -182,6 +214,18 @@ def build(test=False):
     s.instrument('fx_hurt', ad=0x08, sr=0xC4, pw=0x600, pws=0x30, slide=-200, gate=6,
                  wave=[(NOISE, 'c-6'), (0, 'c-6'), (PULSE, 'f-4')])
     s.effect('hurt', 'fx_hurt', 'e-3', 16, duck=True)
+
+    # Chomp: a chest's lid comes down on a hand, and again.
+    s.instrument('fx_chomp', ad=0x06, sr=0xA5, wspd=2, pw=0x600, gate=8,
+                 wave=[(NOISE, 'c-6'), (PULSE, 'c-3'), (0, 'g-2'), (0x40, 'g-2'), (NOISE, 'g-5'), (PULSE, 'a-2'),
+                       (0, 'd-2'), (SAW, 'a-1')])
+    s.effect('chomp', 'fx_chomp', 'c-3', 30)
+
+    # Toll: the bell that wakes the Reaper -- a ring-modulated stroke a
+    # tritone wide, sinking.
+    s.instrument('fx_toll', ad=0x0B, sr=0x0B, slide=-2, gate=40,
+                 wave=[(NOISE, 'c-6'), (0x15, 'a-4'), (0, 'eb5'), (0, 'a-4'), ('jump', 2)])
+    s.effect('toll', 'fx_toll', 'a-4', 90)
 
     # Monster death: a sawtooth roar with noise in it, falling away.
     s.instrument('fx_mdeath', ad=0x0A, sr=0xE7, wspd=2, slide=-14, gate=14,
@@ -309,13 +353,17 @@ def build(test=False):
 
     combat = [(0, 'm'), (0, 'm'), (1, 'M'), (0, 'm'), (0, 'm'), (0, 'm'), (1, 'M'), (-5, 'M'),
               (0, 'm'), (1, 'm'), (2, 'm'), (3, 'm'), (4, 'm'), (5, 'm'), (6, 'd')]
+    # (as two patterns, not bars(): see phrase)
+    cstab = {q: '@arp%s d-4:3 d-4:3 d-4:2 d-4:3 d-4:3 d-4:2' % q for q in ('m', 'M', 'd')}
+    s.pattern('combatStab1', phrase(cstab, combat[:8]))
+    s.pattern('combatStab2', phrase(cstab, combat[8:] + [(-5, 'M')]))
     s.song('combat', tempo=4, end='loop', volume=15,
            filter=dict(res=13, mode='lp', cut=(0x18, 0x78)),
            voices=[
                bars('cbass', combat[:8]) + bars('cbassClimb', combat[8:]) + [T(-5), 'cbassFill'],
                ['cleadA', 'cleadB', 'cleadA', 'cleadC', 'cped', 'cped', 'cans', 'cans', T(12), 'cpedHi', 'cpedHi',
                 T(0), 'cpeak', 'cfill'],
-               bars('cstab%', combat) + [T(-5), 'cstabM'],
+               ['combatStab1', 'combatStab2'],
            ])
 
     # ------------------------------------------------------------------
@@ -323,13 +371,56 @@ def build(test=False):
     # ------------------------------------------------------------------
     flt = dict(res=11, mode='lp', cut=(0x0A, 0x58))
 
-    # Title: its own material -- a bell tolling A over the drone, the
-    # flute climbing A to E and leaning on F (the Phrygian half step down
-    # to E), left hanging on E for the exploration tune to answer.
-    s.pattern('titleLead', '@flute r:8 a-3:8 | e-4:12 f-4:4 | e-4:16')
-    s.pattern('titleBells', '@bell a-5:8 e-5:8 | a-5:8 f-5:8 | e-5:16')
-    s.song('title', tempo=9, end=('chain', 'explore'), filter=flt,
-           voices=[['drone2', T(-5), 'drone1'], ['titleLead'], ['titleBells']])
+    # Title: "Mind Your Head". A minor, 128 BPM. Two bars of tolling bell,
+    # then the hook over combat's drums -- up to E, up to G#, up to A, then
+    # the Neapolitan Bb and home by E7 -- and between its two rounds four
+    # bars on tiptoe.
+    s.instrument('pluck', ad=0x08, sr=0x05, wave=[(PULSE, 12), (0, 0)], pw=0x300, pws=0x20)
+    s.pattern('titleBells', '@bell a-5:8 e-5:8 | a-5:8 f-5:8')
+    s.pattern('titleRest', 'r:28 r:4')
+    beat = ('@ckick a-2:2 @cbass a-1:2 a-2:2 a-1:1 a-2:1 @csnare a-2:2 @cbass a-1:2'
+            ' @ckick a-2:2 @cbass a-2:1 a-1:1')
+    s.pattern('hook1', '@vlead a-4:4 c-5:2 b-4:2 a-4:2 e-5:6 | f-5:4 e-5:2 d-5:2 c-5:4 a-4:4 |'
+                       ' g-4:4 c-5:2 d-5:2 e-5:6 g-5:2 | g#5:4 f-5:2 e-5:2 d-5:2 b-4:2 g#4:4')
+    s.pattern('hook2', '@vlead a-4:4 c-5:2 b-4:2 a-4:2 a-5:6 | g-5:2 f-5:2 e-5:2 d-5:6 f-5:4 |'
+                       ' bb5:4 a-5:2 f-5:2 d-5:4 bb4:4 | e-5:6 d-5:2 b-4:4 g#4:4')
+    s.pattern('tip1', '@pluck a-4:2 r:2 e-5:2 r:2 eb5:2 d-5:2 c-5:2 a-4:2 | c-5:2 r:2 b-4:2 r:2 a-4:4 r:4')
+    s.pattern('tip2', '@pluck d-5:2 r:2 a-5:2 r:2 g#5:2 g-5:2 f-5:2 d-5:2 | e-5:2 r:2 c-5:2 r:2 a-4:4 r:4')
+    walk = '@kbass a-2:4 @bass c-3:4 @kbass e-3:4 @bass eb3:4'
+    comp = {q: 'r:4 @arp%s a-3:1 r:3 r:4 @arp%s a-3:1 r:1 a-3:1 r:1' % (q, q) for q in 'mM'}
+    stab = {q: '@arp%s a-3:3 a-3:3 a-3:2 a-3:3 a-3:3 a-3:2' % q for q in 'mM'}
+    hook = [(0, 'm'), (-4, 'M'), (3, 'M'), (-5, 'M'), (0, 'm'), (5, 'm'), (1, 'M'), (-5, 'M')]
+    tip = [(0, 'm'), (0, 'm'), (5, 'm'), (0, 'm')]
+    plain = lambda chords: [(t, '') for t, q in chords]
+    s.pattern('titleBass1', phrase(beat, plain(hook[:4])))
+    s.pattern('titleBass2', phrase(beat, plain(hook[4:])))
+    s.pattern('titleStab', phrase(stab, hook))
+    s.pattern('tipBass', phrase(walk, plain(tip)))
+    s.pattern('tipComp', phrase(comp, tip))
+    s.song('title', tempo=6, end='loop', volume=15,
+           filter=dict(res=11, mode='lp', cut=(0x14, 0x78)),
+           voices=[
+               ['drone2', LOOP, 'titleBass1', 'titleBass2', 'tipBass'],
+               ['titleRest', LOOP, 'hook1', 'hook2', 'tip1', 'tip2'],
+               ['titleBells', LOOP, 'titleStab', 'tipComp'],
+           ])
+
+    # Sneak: "On Tiptoe", the even floors' tune. A minor, 107 BPM: a walking
+    # bass with a flat fifth, chords on the off beats, a plucked tune that
+    # stops to look over its shoulder.
+    s.pattern('tip3', '@pluck f-5:2 e-5:2 f-5:2 a-5:4 g-5:2 f-5:4 | e-5:2 d#5:2 e-5:2 g#5:4 f-5:2 e-5:4 |'
+              ' a-5:2 g-5:2 e-5:2 c-5:2 b-4:2 c-5:2 b-4:2 bb4:2 | a-4:4 r:4 g#4:2 b-4:2 d-5:2 e-5:2')
+    s.pattern('hush', '@lead e-4:12 r:4 | f-4:8 e-4:8 | d-4:12 r:4 | c-4:8 b-3:4 r:4')
+    turn = [(-4, 'M'), (-5, 'M'), (0, 'm'), (-5, 'M')]
+    s.pattern('turnBass', phrase(walk, plain(turn)))
+    s.pattern('turnComp', phrase(comp, turn))
+    s.song('sneak', tempo=7, end='loop', volume=15,
+           filter=dict(res=11, mode='lp', cut=(0x18, 0x70)),
+           voices=[
+               ['tipBass', 'turnBass'] * 2,
+               ['tip1', 'tip2', 'tip3', 'hush', 'tip3'],
+               ['tipComp', 'turnComp'] * 2,
+           ])
 
     # Death: a chromatic fall to a low A minor; then the game starts over.
     s.pattern('deathBass', '@drone a-2:16 | d-2:16 | a-1:16')

@@ -2,8 +2,8 @@ using C64Lib;
 
 namespace Catacombs;
 
-// The panel's map (see Hud.cs): the maze's 10x10 rooms in the window of
-// panel columns 31-36, one room = 2x2 multicolour pixels, from line 8 of the
+// The panel's map (see Hud.cs): the floor's rooms (up to 9x9, in the middle) in the window of
+// panel columns 32-37, one room = 2x2 multicolour pixels, from line 8 of the
 // panel. Only rooms the player has been in are drawn (fog of war), in grey;
 // the room the player is in is the "you are here" mark, which blinks
 // yellow / red (never off, never like the rooms around it).
@@ -18,6 +18,7 @@ static class Minimap
     static uint index_;             // the current room's first byte in hud_Map
     static uint mask_, blink_;      // its half of that byte; the bits a blink flips
     static uint column_, row_;      // the screen cell holding it
+    static bool atStart_;           // it is the way out
 
     public static void Init()
     {
@@ -31,11 +32,21 @@ static class Minimap
 
     public static void Enter(uint x, uint y)
     {
+        bool atStart = x == 1 && y == 1;
+        x = x + Maze.Margin;
+        y = y + Maze.Margin - 1;
         if (mask_ != 0)
-            Store((C64.GetMemory(C64Address.FromLabel("hud_Map"), index_) | mask_) ^ (blink_ ^ mask_)); // the room left behind: explored
+        {
+            // the room left behind: explored -- or, for the way out, red
+            uint seen = blink_ ^ mask_;
+            if (atStart_)
+                seen = blink_;
+            Store((C64.GetMemory(C64Address.FromLabel("hud_Map"), index_) | mask_) ^ seen);
+        }
+        atStart_ = atStart;
         index_ = C64.GetMemory(C64Address.FromLabel("hud_MapRow-1"), y) + (x & 0xFE) * 4;
         row_ = C64.GetMemory(C64Address.FromLabel("hud_MapCellRow-1"), y);
-        column_ = 31 + (x >> 1);
+        column_ = 32 + (x >> 1);
         mask_ = 0xF0;
         blink_ = 0xA0;
         if ((x & 1) != 0)

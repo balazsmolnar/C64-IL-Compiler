@@ -43,15 +43,15 @@ COLS, ROWS = 40, 4
 # ---------------------------------------------------------------------------
 # Layout (cell columns). Compartments between skull-capped pillars.
 # ---------------------------------------------------------------------------
-PILLARS = (0, 11, 17, 22, 28, 39)
+PILLARS = (0, 11, 17, 20, 27, 30, 39)
 HEART_COL = 1             # 5 hearts, 2 cells each: 1-10
 CHEST_COL = 12            # treasure: chest 12-13, "n/3" 14-16
 COUNT_COL = 14
-WEAPON_COL = 18           # weapon: icon 18-19, power 20-21
-POWER_COL = 20
-SKULL_COL = 24            # a skull in a niche: 24-25 (compartment 23-27)
-MAPBOX_COL = 29           # minimap: carved stone block 29-38 ...
-MAP_COL = 31              # ... with the map window in 31-36
+WEAPON_COL = 18           # weapon: icon 18-19
+SCORE_COL = 21            # score: 21-26, the last digit always 0
+SKULL_COL = 28            # the skull that laughs at the player: 28-29
+MAPBOX_COL = 31           # minimap: carved stone block 31-38 ...
+MAP_COL = 32              # ... with the map window in 32-37
 
 STONE = (BLUE, GREY2, GREY3)            # blue mortar and shadows, like the room's stone
 HEART_PAL = (BROWN, RED, LRED)          # socket/rim, body, highlight
@@ -250,6 +250,31 @@ SKULL_ICON = pad([          # lit from above: white only on the cranium
     ".2.2.2..",
     "..2221..",
 ], top=4)
+SKULL_LAUGH = pad([         # the jaw drops: he is laughing at you
+    "..3333..",
+    ".332222.",
+    "32222221",
+    "2.2222.2",
+    "2..22..2",
+    "2222.221",
+    ".222221.",
+    ".2.2.2..",
+    "........",
+    ".2.2.2..",
+    ".222221.",
+    "..2221..",
+], top=2)
+SKULL_WINK = pad([
+    "..3333..",
+    ".332222.",
+    "32222221",
+    "2..22222",
+    "2..22112",
+    "2222.221",
+    ".222221.",
+    ".2.2.21.",
+    "..2221..",
+], top=4)
 SKULL_PAL = (BLUE, GREY3, WHITE)
 
 SKULL_CAP = [              # tops every pillar, with a black outline
@@ -300,19 +325,11 @@ def draw_frame(p):
 def draw_static(p):
     p.put(CHEST_COL * 4, 8, CHEST)
     p.colour(CHEST_COL, 1, CHEST_COL + 1, 2, CHEST_PAL)
-    # The skull's niche: a dark arch with a lit rim on the right, in stone.
-    nx0, nx1 = SKULL_COL * 4 - 2, SKULL_COL * 4 + 9
     p.put(SKULL_COL * 4, 8, SKULL_ICON)
-    for y in range(10, 28):                   # after the skull: its padding is black
-        p.px[y][nx0] = 1
-        p.px[y][nx1] = 3
-    p.put(nx0, 8, ["...111111..."])           # a round arch over three lines
-    p.put(nx0, 9, [".11......11."])
-    p.put(nx0, 10, ["1..........3"])
     p.colour(SKULL_COL, 1, SKULL_COL + 1, 2, SKULL_PAL)
 
     # The minimap's stone block: carved border, rivets, recessed window.
-    x0, x1 = MAPBOX_COL * 4, (MAPBOX_COL + 10) * 4 - 1
+    x0, x1 = MAPBOX_COL * 4, (MAPBOX_COL + 8) * 4 - 1
     p.fill(x0, 8, x1, 27, 2)
     for y in range(8, 28):                   # masonry: two courses, offset joints
         for x in range(x0, x1 + 1):
@@ -343,7 +360,8 @@ def set_dynamic_colours(p):
     p.colour(HEART_COL, 1, HEART_COL + 9, 2, HEART_PAL)
     p.colour(COUNT_COL, 1, COUNT_COL + 2, 2, DIGIT_PAL)
     p.colour(WEAPON_COL, 1, WEAPON_COL + 1, 2, WEAPON_PAL)
-    p.colour(POWER_COL, 1, POWER_COL + 1, 2, DIGIT_PAL)
+    p.colour(SCORE_COL, 1, SCORE_COL + 5, 2, DIGIT_PAL)
+    p.put((SCORE_COL + 5) * 4, 8, digit_tile('0'))
 
 
 def build_panel():
@@ -373,7 +391,8 @@ def tile_bytes(rows):
 
 
 # Tile numbers (Hud.cs): hearts 0-7 (full left/right, empty left/right),
-# digits 8-27 ("0"-"9"), weapons 28-39 (fist, sword, axe).
+# digits 8-27 ("0"-"9"), weapons 28-39 (fist, sword, axe),
+# the skull 40-51 (as it is, winking, laughing).
 def tile_sets(panel):
     tiles = []
     for art in (HEART_FULL, HEART_EMPTY):
@@ -381,7 +400,7 @@ def tile_sets(panel):
         tiles += tile_bytes([r[4:] for r in art])
     for ch in DIGIT_ORDER:
         tiles += tile_bytes(digit_tile(ch))
-    for art in WEAPONS:
+    for art in WEAPONS + (SKULL_ICON, SKULL_WINK, SKULL_LAUGH):
         tiles += tile_bytes(art)
     # hud_MapRow[y]: offset in hud_Map of maze row y's first byte (rooms are
     # 2 lines tall from line 2y+6 of the panel; the map's first cell row is
@@ -454,9 +473,8 @@ def mock(panel, hp, treasure, weapon, power, kills, seen, here, bright=True):
     p.fill(MAP_COL * 4, 29, MAP_COL * 4 + 23, 30, 2)
     for x in range(MAP_COL * 4 + 3, MAP_COL * 4 + 24, 4):
         p.px[30][x] = 0
-    for i, ch in enumerate("%2d" % power):
-        if ch != " ":
-            p.put((POWER_COL + i) * 4, 8, digit_tile(ch))
+    for i, ch in enumerate("%05d" % (power * 321)):
+        p.put((SCORE_COL + i) * 4, 8, digit_tile(ch))
     for (mx, my) in seen:
         if MAZE[my][mx] != '1':
             continue

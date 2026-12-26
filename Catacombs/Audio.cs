@@ -16,12 +16,8 @@ namespace Catacombs;
 // these calls block unless they say so.
 static class Audio
 {
-    // A song from its start (the title tune hands over to the exploration
-    // tune by itself after 8.6 s -- on purpose: a player idling on the
-    // title screen hears the game's main tune, and Song(SongExplore) at
-    // the start of a run restarts it from bar 1), and a sound effect: for the moments that need
-    // nothing more (door, pickups, the sword's blow -- which the monster's
-    // growl outranks, so the growl answering it is never dropped).
+    // A song from its start, and a sound effect: for the moments that need
+    // nothing more. (An effect gives way only to one with a higher number.)
     public static void Song(uint song)
     {
         C64.Music.Play(song);
@@ -32,6 +28,30 @@ static class Audio
         C64.Music.PlayEffect(effect);
     }
 
+    // Gold rings a note higher for every step of the greed streak (1-9).
+    public static void Coin(uint streak)
+    {
+        C64.FillMemory(C64Address.FromLabel("music_sfx_note") + AudioIds.FxCoin, CoinNote[streak], 1);
+        C64.Music.PlayEffect(AudioIds.FxCoin);
+    }
+
+    // A-4 up the pentatonic scale.
+    static readonly uint[] CoinNote = { 57, 57, 60, 62, 64, 67, 69, 72, 74, 76 };
+
+    // The tune of a floor: they take turns.
+    public static void Explore(uint floor)
+    {
+        C64.Music.Play((floor & 1) != 0 ? AudioIds.SongExplore : AudioIds.SongSneak);
+    }
+
+    // The Reaper is awake: a toll, and the floor's tune half as fast again
+    // until the next song starts.
+    public static void Hurry(uint floor)
+    {
+        C64.Music.PlayEffect(AudioIds.FxToll);
+        C64.FillMemory(C64Address.FromLabel("m_tempo"), (floor & 1) != 0 ? 6u : 5u, 1);
+    }
+
     // Once, at boot.
     public static void Init()
     {
@@ -40,6 +60,8 @@ static class Audio
         Hold(AudioIds.SongExplore);
 #elif SCENE_AUDIO_COMBAT
         Hold(AudioIds.SongCombat);
+#elif SCENE_AUDIO_SNEAK
+        Hold(AudioIds.SongSneak);
 #elif SCENE_AUDIO_TITLE
         Hold(AudioIds.SongTitle);
 #elif SCENE_AUDIO_DEATH
@@ -79,22 +101,13 @@ static class Audio
         C64.Music.PlayEffect(AudioIds.FxGrowl);
     }
 
-    // The monster strikes back: its growl, then the player's cry.
-    public static void MonsterAttack()
-    {
-        C64.Music.PlayEffect(AudioIds.FxGrowl);
-        Wait(30);
-        C64.Music.PlayEffect(AudioIds.FxHurt);
-    }
-
     public static void MonsterDied()
     {
         C64.Music.Resume();
         C64.Music.PlayEffect(AudioIds.FxMonsterDeath);
     }
 
-    // Comes straight after MonsterAttack on a fatal blow: let the cry be
-    // heard first.
+    // Comes straight after the fatal blow: let the cry be heard first.
     public static void PlayerDied()
     {
         Wait(16);
@@ -108,7 +121,7 @@ static class Audio
             C64.Screen.WaitForVBlank();
     }
 
-#if SCENE_AUDIO_EXPLORE || SCENE_AUDIO_COMBAT || SCENE_AUDIO_TITLE || SCENE_AUDIO_DEATH || SCENE_AUDIO_VICTORY || SCENE_AUDIO_RESUME || SCENE_AUDIO_SFX || SCENE_AUDIO_SFXMIX || SCENE_AUDIO_SFXCOMBAT || SCENE_AUDIO_SFXGATED
+#if SCENE_AUDIO_EXPLORE || SCENE_AUDIO_COMBAT || SCENE_AUDIO_SNEAK || SCENE_AUDIO_TITLE || SCENE_AUDIO_DEATH || SCENE_AUDIO_VICTORY || SCENE_AUDIO_RESUME || SCENE_AUDIO_SFX || SCENE_AUDIO_SFXMIX || SCENE_AUDIO_SFXCOMBAT || SCENE_AUDIO_SFXGATED
     // Audio scene builds (see audio/README.md): play one thing from boot and
     // stay there, for recording.
     static void Hold(uint song)

@@ -204,6 +204,14 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
   cells' colours to `matrix` (text colour << 4 | background). Use it in a
   hi-res area: the status panel below the split. In a multicolour area the
   glyphs come out as coloured blocks; put lettering there into a picture.
+
+    C64.Sprites.DrawText(ulong data, string text)
+
+- Up to six letters of the same font across two hi-res sprites, for text
+  over a multicolour picture: it flips the pixels of the frames at `data`,
+  which must be in ordinary RAM (frames beyond the first 64). Clear or fill
+  them first; on filled pixels the letters are cut out. `Bubble.cs` makes
+  the player's speech bubble and the floating scores with it.
 - It overwrites whole cells and does not erase beyond the string: pad
   numbers with spaces when they can get shorter.
 - A string built at run time (`+`, `$"..."`, `ToString()`, `PadLeft`) is
@@ -295,6 +303,11 @@ mc2=None, transparent=None, count=None, preview=None, quiet=False)`.
   $9EB3-$A311 and the heap starts at $A312, so **10,478 bytes
   ($A312-$CBFF) are left for more code, assets and the heap** (7,177
   before those optimizations; the prototype had 25,827).
+  Since then the endless-floors update used most of it: the program ends
+  at about $C400, and the limit that bites first is its LOADED end, which
+  must stay below the in-place sprite frames ($C740, 19 of them): some 800
+  bytes left. Scene builds are the first to run into it
+  (`DungeonView.FastRoom`).
 - Sprite frames 1-64 are free, and so are `UnderIoArea` images: together
   they load below the program, $0810-$0FFF, as far as they fit, the rest at
   the program's end, and are copied under the I/O area at startup; the

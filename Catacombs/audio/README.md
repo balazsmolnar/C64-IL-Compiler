@@ -14,13 +14,21 @@
 
 ## What plays when
 
-- Boot: title jingle (8.6 s), which hands over to the exploration tune (92 s loop).
-- Combat: the combat tune (31 s loop) breaks into the exploration tune
-  (`Music.Interrupt`); when the monster dies the exploration tune carries
-  on from the very note it was at (`Music.Resume`).
-- Death: death effect and death jingle (6.7 s), then the exploration tune from the start.
-- Last treasure collected: victory fanfare (6.4 s) breaks in, then the exploration tune resumes.
-- Effects: door, treasure pickup, weapon pickup; in the duel the guardian's growl (it winds up for a blow), the blade's ready ping, the dodge, a blow turned aside, the sword hit, the critical hit, player hurt; monster death, player death.
+- Title: "Mind Your Head", a 27 s theme that loops from its third bar.
+- Exploring: the odd floors have the 92 s exploration tune, the even ones
+  "On Tiptoe" (`sneak`, 36 s). When the Reaper wakes a bell tolls and the
+  tune plays about half as fast again (`Audio.Hurry`) until the next song.
+- Combat: the combat tune (20 s loop) breaks into the floor's tune
+  (`Music.Interrupt`); when the monster dies that tune carries on from the
+  very note it was at (`Music.Resume`).
+- Death: death effect and death jingle (6.7 s), then the exploration tune.
+- Floor cleared: the victory fanfare (6.4 s), then the exploration tune.
+- Effects: door, relic, weapon; coin (a step up the scale for every prize
+  in a row, `Audio.Coin`), splat (a spider underfoot), gulp (a potion, a
+  chicken), chomp (a mimic), toll (the Reaper); in the duel the guardian's
+  growl (it winds up for a blow), the blade's ready ping, the dodge, a blow
+  turned aside, the sword hit, the critical hit, player hurt; monster
+  death, player death. An effect gives way only to a higher-numbered one.
 
 Voice 1 is bass and percussion (each drum is the attack of a bass note),
 voice 2 the lead, voice 3 chords, pads and bell. While the combat effects (sword, growl, hurt) sound, voices 1 and 2 are
@@ -65,11 +73,12 @@ straight into that sound and stays there; see `Audio.Init`):
 | --- | --- |
 | `EXPLORE` | Exploration tune, once round and into the repeat |
 | `COMBAT` | Combat tune, twice round |
-| `TITLE` | Title jingle, then the exploration tune taking over |
+| `TITLE` | Title theme, twice round its loop |
+| `SNEAK` | The even floors' tune |
 | `DEATH` | Death jingle, then exploration |
 | `VICTORY` | 5 s of exploration, the victory fanfare breaking in, exploration resuming |
 | `RESUME` | 10 s of exploration, 5 s of combat, exploration resumed where it was |
-| `SFX` | Every effect in turn, 2 s apart, no music. Order: door, pickup, weapon, growl, ready, dodge, clang, sword, crit, hurt, monster death, player death |
+| `SFX` | Every effect in turn, 2 s apart, no music. Order: door, pickup, coin, splat, gulp, weapon, growl, ready, dodge, clang, sword, crit, hurt, chomp, toll, monster death, player death |
 | `SFXMIX` | The same effects over the exploration tune |
 | `SFXCOMBAT` | The same effects over the combat tune |
 | `SFXGATED` | The same effects while voice 3 holds a chord: each must sound as it does alone |

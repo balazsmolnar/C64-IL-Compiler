@@ -4,38 +4,38 @@ namespace Catacombs;
 
 class Program
 {
-    static uint px_, py_;   // current maze cell (see Maze.cs) -- rooms are
-                            // always rendered north-up (see DungeonView's
-                            // own comment), so there's no separate facing
-                            // to track anymore.
+    static uint px_, py_;       // the room the player is in (Maze.cs); rooms are always seen north-up
+    static uint cell_;          // the same as a cell number
 
-    // Player's logical position within the CURRENT room -- see
-    // RoomProjection.cs for what these mean and how they become a screen
-    // position (roomX_ never itself needs to shrink near the far wall:
-    // the projection does that, so hugging a side wall while walking
-    // deeper naturally drifts the ON-SCREEN sprite toward center without
-    // this code ever computing that drift itself).
+    // Where he stands in it: RoomProjection.cs says what these mean and how
+    // they become a screen position.
     static uint roomX_, roomDepth_;
 #if SCENE_TIMING || SCENE_TIMINGM
     static uint timing_;
 #endif
     static uint playerHp_;
-    static uint playerDamage_; // set in Main()/PlayerDied(), raised by Weapon.DamageAt on pickup
+    static uint playerDamage_;  // 6 bare-handed, 12 the sword, 20 the axe
+    static uint floor_;         // 1, 2, 3...
+    static uint relics_;
+    static uint held_;          // Controls bits of the last frame
+
+    // The time a floor gives him, in ticks of 64 frames (1.3 s), before the
+    // Reaper wakes.
+    static uint frames_, time_;
+
     const uint PlayerMaxHp = 100;
-    const uint UnarmedDamage = 6;
-    const uint KillHeal = 20;
-    const uint Speed = 1;   // room units per video frame: 2-3 pixels across, a smooth walk
+    const uint UnarmedDamage = 6, SwordDamage = 12, AxeDamage = 20;
+    const uint KillHeal = 20, PotionHeal = 40;
+    const uint BiteDamage = 14, ReaperDamage = 16;
+    const uint Speed = 1;       // room units per video frame: 2-3 pixels across, a smooth walk
+    const uint ItemRadius = 11, ChestReach = 28, GuardianRadius = 20;   // screen pixels
 
-    // Cached once per room entry (EnterRoom) instead of recomputed every
-    // frame -- HandleInput just reads these. Compass-absolute, matching
-    // DungeonView's own fixed north-up orientation.
+    // Points, in tens.
+    const uint RoomPoints = 1, SpiderPoints = 1, GoldPoints = 5, MimicPoints = 30, RelicPoints = 50;
+    const uint GuardianPoints = 40, FlawlessPoints = 50;
+
+    // Cached once per room entry (EnterRoom); HandleInput reads them.
     static bool westOpen_, eastOpen_, northOpen_, southOpen_;
-    static bool monsterHere_, itemHere_, weaponHere_;
-
-    // The current room's own color (set by ApplyRoomColor) -- kept around
-    // so UpdateCollision can restore the border to it after a collision
-    // flash, without recomputing Maze.RoomColor every frame.
-    static Colors roomColor_;
 
     static void Main()
     {
@@ -45,7 +45,7 @@ class Program
 #if SCENE_TECHDEMO
         TechDemo.Run(); // never returns: the graphics tech showcase (TechDemo.cs)
 #endif
-#if SCENE_ROOM4 || SCENE_DEADEND || SCENE_THEME0 || SCENE_THEME1 || SCENE_THEME2 || SCENE_THEME3 || SCENE_THEME4 || SCENE_DOOROPEN || SCENE_SIDEOPEN || SCENE_ROOMTOUR
+#if SCENE_ROOM4 || SCENE_DEADEND || SCENE_THEME0 || SCENE_THEME1 || SCENE_THEME2 || SCENE_THEME3 || SCENE_THEME4 || SCENE_THEME5 || SCENE_DOOROPEN || SCENE_SIDEOPEN || SCENE_ROOMTOUR
         RoomScenes.Run(); // never returns: the room scenes (RoomScenes.cs)
 #endif
 #if SCENE_CHARS
@@ -54,57 +54,60 @@ class Program
 #if SCENE_HUDFULL || SCENE_HUDMID || SCENE_HUDLOW || SCENE_HUDHALF
         HudScene.Run(); // never returns: the status panel in one fixed state (Hud.cs)
 #endif
-        // Title -> a run of the game -> game over / victory -> title, for
-        // ever (GameFlow.cs, TitleScreen.cs). Play() starts every run from
-        // scratch.
+        // Title, a run, how it ended, and again.
         Audio.Init();
+        Maze.Boot();
+        Score.Boot();
         for (;;)
         {
             Audio.Song(AudioIds.SongTitle);
             GameFlow.BeforeGame();
             Play();
-            GameFlow.AfterGame(playerHp_);
         }
     }
 
-    // One run: sets the whole game up, then plays until GameFlow says it is
-    // over (the player died, or escaped with the relics).
+    // One run: floor after floor until the player is dead.
     static void Play()
     {
-#if SCENE_COMBAT || SCENE_MONSTERROOM || SCENE_TIMINGM
-        px_ = 5;
-        py_ = 3;
-#else
-        px_ = 1;
-        py_ = 1;
-#endif
         playerHp_ = PlayerMaxHp;
         playerDamage_ = UnarmedDamage;
-        Audio.Song(AudioIds.SongExplore);
+        Score.Init();
+        floor_ = 0;
+        do
+        {
+            floor_ = floor_ + 1;
+#if SCENE_ENC1 || SCENE_ENC2 || SCENE_ENC3
+            floor_ = 1;
+#endif
+            PlayFloor();
+            GameFlow.AfterFloor(floor_);
+        }
+        while (GameFlow.Alive);
+    }
 
-        // MultiColor (not plain Bitmap) so doors can be a color distinct
-        // from the lines: MatrixHigh=White (wall/outline lines),
-        // ColorRam=Brown (doors), MatrixLow=LightRed (the monster
-        // silhouette) -- all three fixed for the whole game, set once
-        // here. Everything else -- the screen background ($D021, what
-        // every unset pixel shows: walls, floor, ceiling) and the border
-        // ($D020) -- is the current room's own color (Maze.RoomColor, see
-        // ApplyRoomColor), so the room reads as lines and doors on one
-        // solid color, with no visible frame around it.
+    static void PlayFloor()
+    {
+        GameFlow.BeginFloor();
+        Audio.Explore(floor_);
+        Maze.Generate(floor_);
+        px_ = 1;
+        py_ = 1;
+        relics_ = 0;
+        frames_ = 0;
+        time_ = floor_ == 1 ? 125u : floor_ == 2 ? 165u : 190u;
+        held_ = Controls.Fire;          // (still down from the last screen)
+
+        // Multicolour bitmap, black background and border: the pictures
+        // bring their own colours.
         C64.Screen.SetScreenMode(ScreenMode.MultiColor);
-        ApplyRoomColor();
-        C64.Screen.SetBitmapColors(0x1A);
-        var colorRam = 0xD800UL;
-        for (ulong offset = 0; offset < 1000UL; offset += 250UL)
-            C64.FillMemory(colorRam + offset, (uint)Colors.Brown, 250);
+        C64.Screen.SetBorderColor(Colors.Black);
+        C64.Screen.SetBackgroundColor(Colors.Black);
         SpriteStage.Init(); // before everything that puts sprites on it
-        Spider.Init();
-        Spider.SetRoomColor(Maze.RoomColorValue(px_, py_));
-        Monster.Init();
-        Item.Init();
-        Weapon.Init();
-        Minimap.Init(); // the HUD: a new run's map
+        Vermin.Init();
+        Bubble.Init();
+        Minimap.Init(); // the HUD: a new floor's map
         Hud.SetHealth(playerHp_);
+        Hud.SetTreasure(0);
         Hud.SetWeapon(playerDamage_);
 
         roomX_ = RoomProjection.Center;
@@ -113,24 +116,25 @@ class Program
 #elif SCENE_TIMINGM
         roomX_ = 5;     // along the left wall, clear of the room's guardian
 #endif
-        roomDepth_ = 0;
-#if SCENE_SIDEENTRY
-        roomX_ = RoomProjection.Width;   // just in through the start room's east door
-        roomDepth_ = SideDoorMid;
-#endif
+        roomDepth_ = 40;
         PlayerSprite.Init(RoomProjection.ScreenX(roomX_, roomDepth_), RoomProjection.ScreenY(roomDepth_));
 
         EnterRoom();
+        Bubble.Say2("DEPTH", $"  {floor_}");
 #if SCENE_COMBAT
+        Feature.Place(Maze.Guardian, cell_, 0);
         Combat();
 #endif
 #if SCENE_DEATH
         playerHp_ = 0;
         Hud.SetHealth(0);
-        PlayerDied(); // the death in the room, then game over and the title (GameFlow.cs)
+        PlayerDied(GameFlow.ByReaper); // the death in the room, then game over and the title (GameFlow.cs)
 #endif
 #if SCENE_ENCOUNTER
         Encounter.Scene(); // never returns: the encounter's states on a loop (Encounter.cs)
+#endif
+#if SCENE_TIMINGM
+        Feature.Place(Maze.Guardian, cell_, 0);
 #endif
 
         while (GameFlow.Playing)
@@ -145,15 +149,15 @@ class Program
 #if SCENE_TIMING || SCENE_TIMINGM
             TimingProbe.Mark(0);
 #endif
-            Spider.Animate();
+            Vermin.Animate();
 #if SCENE_TIMING || SCENE_TIMINGM
             TimingProbe.Mark(1);
 #endif
-            Monster.Animate(px_, py_);
+            Feature.Animate();
 #if SCENE_TIMING || SCENE_TIMINGM
             TimingProbe.Mark(2);
 #endif
-            UpdateZOrder();
+            SpriteStage.Update(); // animates the player, hands the sprites out
 #if SCENE_TIMING || SCENE_TIMINGM
             TimingProbe.Mark(3);
 #endif
@@ -161,7 +165,13 @@ class Program
 #if SCENE_TIMING || SCENE_TIMINGM
             TimingProbe.Mark(4);
 #endif
+#if SCENE_PLAY
+            if (floor_ < 4 && playerHp_ < 60)
+                playerHp_ = 100;
+            Bot.Think(px_, py_, roomX_, roomDepth_, relics_);
+#endif
             HandleInput();
+            Clock();
 #if SCENE_TIMING || SCENE_TIMINGM
             C64.Screen.SetBorderColor(Colors.Black);
             TimingProbe.Mark(5);
@@ -170,60 +180,49 @@ class Program
         }
     }
 
-    // Background and border both take the current room's color.
-    static void ApplyRoomColor()
+    // The time running out, and what comes when it has.
+    static void Clock()
     {
-        roomColor_ = Maze.RoomColor(px_, py_);
-        C64.Screen.SetBorderColor(roomColor_);
-        C64.Screen.SetBackgroundColor(roomColor_);
-        Spider.SetRoomColor(Maze.RoomColorValue(px_, py_));
+        frames_ = frames_ + 1;
+        if ((frames_ & 63) != 0 || Vermin.Awake)
+            return;
+        time_ = time_ - 1;
+        if (time_ == 12)
+            Bubble.Say2("BRRR..", "COLD!");
+        if (time_ == 0)
+            WakeReaper();
     }
 
-    // (The old green-border door cue is gone: the border stays black, see
-    // AAA-BRIEF.md. A door prompt belongs in the room art or the HUD.)
-
-    // Animates the player and hands every sprite out to the hardware,
-    // nearest first (SpriteStage.cs).
-    static void UpdateZOrder()
+    static void WakeReaper()
     {
-        SpriteStage.Update();
+        if (Vermin.Awake)
+            return;
+        Vermin.Wake(floor_);
+        Audio.Hurry(floor_);
+        Hud.Skull(Hud.Laugh);
+        Bubble.Say2("REAPER", "! RUN!");
     }
 
-    // Draws the room's walls/doors ONCE (see DungeonView's own comment on
-    // why this never happens per frame) and caches what's open/present in
-    // it. Also (re)positions the player sprite -- called both on a fresh
-    // room entry and after combat removes a monster from the current one.
-    //
-    // No double buffering: single-buffer bitmap mode saves ~9KB of address
-    // space (no second bitmap/matrix reservation) and -- just as
-    // important -- collapses sprite data back down to ONE copy instead of
-    // one per VIC bank, which is what was actually blocking more sprite
-    // frames (see Sprites.cs). The bitmap is only ever drawn to here, at
-    // room setup, never per frame (movement is pure sprite-register pokes,
-    // see PlayerSprite/DungeonView's own comments) -- so the brief
-    // in-progress flicker while these dozen-odd vector calls run is a
-    // rare, one-off cost at a room transition, not a per-frame one.
+    // Draws the room once (never per frame: moving is sprite registers only)
+    // and puts what is in it on the stage. Also after a duel.
     static void EnterRoom()
     {
+        cell_ = Maze.Cell(px_, py_);
         westOpen_ = !Maze.WestIsWall(px_, py_);
         eastOpen_ = !Maze.EastIsWall(px_, py_);
         northOpen_ = !Maze.NorthIsWall(px_, py_);
         southOpen_ = !Maze.SouthIsWall(px_, py_);
-        monsterHere_ = Monster.IsAliveAt(px_, py_);
-        itemHere_ = Item.IsPresentAt(px_, py_);
-        weaponHere_ = Weapon.IsPresentAt(px_, py_);
 
         DungeonView.Render(px_, py_); // a whole picture, drawn with the screen blanked: nothing to clear first
-        if (itemHere_)
-            Item.Render();
-        if (weaponHere_)
-            Weapon.Render();
         Minimap.Enter(px_, py_);
-        Hud.Render(); // the whole panel: ClearBitmap above wiped it
+        Hud.Render();
 
-        Monster.Animate(px_, py_); // shows/hides/positions sprite 3 for this room immediately, rather than waiting a frame
+        // The red rooms (the rust theme) would swallow his red cloak.
+        PlayerSprite.Cloak = (Maze.Info(px_, py_) >> 5) == 3 ? (uint)Colors.Blue : (uint)Colors.Red;
+        Feature.Place(Maze.ThingAt(cell_), cell_, playerDamage_ == UnarmedDamage ? 0u : 1u);
+        Vermin.Vanish();
         UpdateSpritePosition();
-        UpdateZOrder();
+        SpriteStage.Update();
     }
 
     static void UpdateSpritePosition()
@@ -231,121 +230,178 @@ class Program
         PlayerSprite.SetPosition(RoomProjection.ScreenX(roomX_, roomDepth_), RoomProjection.ScreenY(roomDepth_));
     }
 
-    // W/S/A/D move the player continuously in ROOM space while held (no
-    // wait-for-release -- that's what makes this feel like free movement
-    // rather than a discrete step per press). roomX_/roomDepth_ are each
-    // clamped to their own fixed [0,100] range regardless of the other --
-    // RoomProjection is what makes that still look right against the
-    // room's converging walls.
+    // Moves the player in ROOM space while a direction is held (up/down and
+    // left/right are separate axes, so two walk diagonally), then looks at
+    // what he has walked into.
     static void HandleInput()
     {
-        uint nx = roomX_, nd = roomDepth_;
-        bool moved = false;
-
+        uint keys = Controls.Read();
+        uint pressed = keys & (held_ ^ 255);
+        held_ = keys;
 #if SCENE_TIMING || SCENE_TIMINGM
         // Timing scenes: walk diagonally back and forth by themselves, the
         // most expensive frame (both coordinates re-projected every frame).
         timing_ = timing_ + 1;
-        moved = true;
-        if ((timing_ & 64) == 0)
-        {
-            nd = roomDepth_ + Speed;
+        keys = (timing_ & 64) == 0 ? Controls.Up : Controls.Down;
 #if SCENE_TIMING
-            nx = roomX_ + Speed;
+        keys = keys | ((timing_ & 64) == 0 ? Controls.Right : Controls.Left);
 #endif
+#endif
+        if ((keys & 15) != 0)
+        {
+            if ((keys & Controls.Up) != 0)
+                roomDepth_ = roomDepth_ + Speed < RoomProjection.DepthMax ? roomDepth_ + Speed : RoomProjection.DepthMax;
+            else if ((keys & Controls.Down) != 0)
+                roomDepth_ = roomDepth_ > Speed ? roomDepth_ - Speed : 0;
+            if ((keys & Controls.Left) != 0)
+                roomX_ = roomX_ > Speed ? roomX_ - Speed : 0;
+            else if ((keys & Controls.Right) != 0)
+                roomX_ = roomX_ + Speed < RoomProjection.Width ? roomX_ + Speed : RoomProjection.Width;
+            UpdateSpritePosition();
+        }
+
+        if (Vermin.Caught())
+        {
+            Vermin.Vanish();
+            Bubble.Say("BOO!!");
+            Hurt(ReaperDamage, GameFlow.ByReaper);
+            return;
+        }
+        if (Vermin.Squashed())
+        {
+            Audio.Fx(AudioIds.FxSplat);
+            Score.Prize(SpiderPoints);
+        }
+        if (Feature.Thing != Maze.Nothing)
+        {
+            if (Feature.IsGuardian)
+            {
+                if (SpriteStage.PlayerAtFeature(GuardianRadius))
+                {
+                    Combat();
+                    return;
+                }
+            }
+            else if (SpriteStage.PlayerAtFeature(ItemRadius))
+            {
+                Touch();
+                return;
+            }
+        }
+
+        if ((pressed & Controls.Fire) != 0)
+        {
+            uint door = DoorAt();
+            if (door != 0)
+                CrossDoor(door);
+            else
+                Whack();
+        }
+    }
+
+    // Fire, away from a door: he swings at whatever is within reach.
+    static void Whack()
+    {
+        uint thing = Feature.Thing;
+        if ((thing == Maze.Chest || thing == Maze.Mimic) && SpriteStage.PlayerAtFeature(ChestReach))
+        {
+            PlayerSprite.Strike();
+            if (thing == Maze.Chest)
+            {
+                Touch();
+                return;
+            }
+            // He saw the teeth: it never knew what hit it.
+            Audio.Fx(AudioIds.FxCrit);
+            Maze.Take(cell_);
+            Feature.Clear();
+            Hud.Skull(Hud.Wink);
+            Score.Prize(MimicPoints);
+            return;
+        }
+        Quips.Pointless();
+    }
+
+    // He is standing on the thing in the room.
+    static void Touch()
+    {
+        uint thing = Feature.Thing;
+        if (thing > Maze.Weapon)
+            return;                     // an open chest, a mimic having its nap
+        Maze.Take(cell_);
+
+        if (thing == Maze.Mimic)
+        {
+            Feature.Open();
+            Audio.Fx(AudioIds.FxChomp);
+            Bubble.Say2("IT BIT", " ME!!");
+            Hurt(BiteDamage, GameFlow.ByMimic);
+            return;
+        }
+        if (thing == Maze.Chest)
+        {
+            // Gold, or a snack.
+            Feature.Open();
+            uint r = C64.Random();
+            if (r > 200)
+            {
+                Heal(PotionHeal, "CHEESE");
+                return;
+            }
+            Audio.Coin(Score.Streak);
+            Hud.Skull(Hud.Wink);
+            Score.Prize(10 + (r & 15));
+            return;
+        }
+
+        Feature.Clear();
+        if (thing == Maze.Gold)
+        {
+            Audio.Coin(Score.Streak);
+            Score.Prize(GoldPoints);
+        }
+        else if (thing == Maze.Potion)
+            Heal(PotionHeal, "*HIC!*");
+        else if (thing == Maze.Chicken)
+            Heal(PlayerMaxHp, "YUM!!");
+        else if (thing == Maze.Weapon)
+        {
+            playerDamage_ = playerDamage_ == UnarmedDamage ? SwordDamage : AxeDamage;
+            Hud.SetWeapon(playerDamage_);
+            Audio.Fx(AudioIds.FxWeapon);
+            Bubble.Say(playerDamage_ == AxeDamage ? "CHOP!" : "STABBY");
         }
         else
         {
-            nd = roomDepth_ - Speed;
-#if SCENE_TIMING
-            nx = roomX_ - Speed;
-#endif
-        }
-#else
-        // W/S and A/D are separate axes, so two keys held walk diagonally.
-        if (C64.IsKeyPressed(Keys.W))
-        {
-            nd = roomDepth_ + Speed < RoomProjection.DepthMax ? roomDepth_ + Speed : RoomProjection.DepthMax;
-            moved = true;
-        }
-        else if (C64.IsKeyPressed(Keys.S))
-        {
-            nd = roomDepth_ > Speed ? roomDepth_ - Speed : 0;
-            moved = true;
-        }
-        if (C64.IsKeyPressed(Keys.A))
-        {
-            nx = roomX_ > Speed ? roomX_ - Speed : 0;
-            moved = true;
-        }
-        else if (C64.IsKeyPressed(Keys.D))
-        {
-            nx = roomX_ + Speed < RoomProjection.Width ? roomX_ + Speed : RoomProjection.Width;
-            moved = true;
-        }
-#endif
-
-        if (moved)
-        {
-            roomX_ = nx;
-            roomDepth_ = nd;
-        }
-
-        // Checked every frame, not just when moved: the player can stop
-        // right at a door (the door effect is the cue)
-        // and press SPACE separately, same as how Combat's own SPACE
-        // press works independently of movement.
-        if (TryCrossDoor())
-        {
-            while (C64.IsKeyPressed(Keys.Space))
-                Delay.Wait(100);
-            return; // Step already redrew/repositioned for the new room
-        }
-
-        if (!moved)
-            return;
-
-        if (monsterHere_ && Touching(Monster.RoomRadius))
-        {
-            if (!Combat())
-                return; // player died -- PlayerDied already reset everything
-        }
-        else if (itemHere_ && Touching(Item.RoomRadius))
-        {
-            Item.CollectAt(px_, py_);
+            relics_ = relics_ + 1;
+            Hud.SetTreasure(relics_);
             Audio.Fx(AudioIds.FxPickup);
-            itemHere_ = false;
-            Hud.SetTreasure(Item.CollectedCount);
+            Hud.Skull(Hud.Wink);
+            Score.Prize(RelicPoints);
+            // The last one is the one He was sitting on.
+            if (relics_ == GameFlow.Relics)
+                WakeReaper();
         }
-        else if (weaponHere_ && Touching(Weapon.RoomRadius))
-        {
-            playerDamage_ = Weapon.DamageAt(px_, py_);
-            Weapon.CollectAt(px_, py_);
-            Audio.Fx(AudioIds.FxWeapon);
-            weaponHere_ = false;
-            Hud.SetWeapon(playerDamage_);
-        }
-
-        UpdateSpritePosition();
     }
 
-    // Touch radius is given in SCREEN pixels (matching how big the marker
-    // actually looks). What is in the room -- its guardian, treasure or
-    // weapon -- is on the sprite stage, which already knows where both it
-    // and the player are on screen: nothing to look up or project here
-    // (looking the guardian up every moving frame cost ~8 raster lines).
-    static bool Touching(ulong radius)
+    static void Heal(uint points, string remark)
     {
-        return SpriteStage.PlayerAtFeature(radius);
+        playerHp_ = playerHp_ + points > PlayerMaxHp ? PlayerMaxHp : playerHp_ + points;
+        Hud.SetHealth(playerHp_);
+        Audio.Fx(AudioIds.FxGulp);
+        Bubble.Say(remark);
     }
 
-    // True while standing right at an open door's crossing edge -- the
-    // same position checks TryCrossDoor itself uses, split out so
-    // TryCrossDoor can sound the door without actually
-    // crossing.
-    static bool AtDoor()
+    static void Hurt(uint damage, uint cause)
     {
-        return DoorAt() != 0;
+        Audio.Fx(AudioIds.FxHurt);
+        PlayerSprite.Hurt();
+        Hud.Skull(Hud.Laugh);
+        Score.Streak = 1;
+        playerHp_ = playerHp_ > damage ? playerHp_ - damage : 0;
+        Hud.SetHealth(playerHp_);
+        if (playerHp_ == 0)
+            PlayerDied(cause);
     }
 
     // Which door (DungeonView's door bit) the player stands at, 0 if none.
@@ -370,28 +426,15 @@ class Program
     // a player coming through a side door arrives.
     const uint SideDoorNear = 42, SideDoorFar = 80, SideDoorMid = 61;
 
-    // Crossing is now a deliberate action (SPACE), not automatic on
-    // reaching the edge -- standing at the door is the signal
-    // that SPACE will do something here. Fixed orientation (see
-    // DungeonView's own comment) means crossing any given wall always
-    // lands at the SAME edge of the next room -- the one opposite the
-    // wall just crossed, since that's the wall the player is now standing
-    // just inside of: north exit -> arrive at the new room's south edge,
-    // south exit -> its north edge, west exit -> its east edge, east exit
-    // -> its west edge (the common "enter from the left" case).
-    static bool TryCrossDoor()
+    // Through a door: he arrives on the other side of the wall he crossed.
+    static void CrossDoor(uint door)
     {
-        if (!C64.IsKeyPressed(Keys.Space))
-            return false;
-        uint door = DoorAt();
-        if (door == 0)
-            return false;
+        Bubble.Off();
         Audio.Fx(AudioIds.FxDoor);
-
         if (door == DungeonView.South)
         {
             Step(px_, py_ + 1, RoomProjection.Center, RoomProjection.DepthMax);
-            return true;
+            return;
         }
         AnimateDoorOpening(door);
         if (door == DungeonView.North)
@@ -400,7 +443,6 @@ class Program
             Step(px_ - 1, py_, RoomProjection.Width, SideDoorMid);   // in by the new room's east door
         else
             Step(px_ + 1, py_, 0, SideDoorMid);                      // in by its west door
-        return true;
     }
 
     static bool NearCenterX()
@@ -422,73 +464,81 @@ class Program
                 DungeonView.OpenDoor(door, 0);
             if (i == 10)
                 DungeonView.OpenDoor(door, 1);
-            Spider.Animate();
-            UpdateZOrder();
+            Vermin.Animate();
+            SpriteStage.Update();
         }
     }
 
-    // Moves to (newPx,newPy) and places the player at the given room-space
-    // entry point (the edge of the NEW room corresponding to whichever
-    // wall was just crossed -- see TryCrossDoor's own comment).
+    // Into room (newPx, newPy), at the given spot.
     static void Step(uint newPx, uint newPy, uint entryRoomX, uint entryRoomDepth)
     {
         px_ = newPx;
         py_ = newPy;
-        if (GameFlow.Escaped(px_, py_))
-            return; // out with every relic: the run is won
         roomX_ = entryRoomX;
         roomDepth_ = entryRoomDepth;
-        ApplyRoomColor();
         EnterRoom();
+        Score.Add(RoomPoints);
+        if (relics_ == GameFlow.Relics && cell_ == Maze.Start)
+        {
+            // Out, with everything: what is left of the time and of him is
+            // worth something too.
+            if (!Vermin.Awake)
+                Score.Add(time_);
+            Score.Add(playerHp_);
+            GameFlow.Escaped();
+        }
+        else if (Feature.IsGuardian)
+            Quips.Afraid((Feature.Thing >> 2) & 3);
+        else if (Feature.Thing == Maze.Relic)
+            Bubble.Say("SHINY!");
     }
 
-    // The duel with the monster guarding this room (Encounter.cs: moving
-    // with A/D out of the way of embers and claws, timed blows with SPACE
-    // from under the monster). Returns true once the
-    // monster dies (and has already redrawn the room without it), false if
-    // the player dies first (PlayerDied has already reset the run by the
-    // time this returns).
-    static bool Combat()
+    // The duel with the room's guardian (Encounter.cs).
+    static void Combat()
     {
-        // The fight itself is Encounter's (Encounter.cs); it leaves the
-        // viewport black, and DungeonView redraws the room behind its own
-        // blank.
+        Bubble.Off();
         Audio.CombatStart();
-        Monster.HideSprite(); // the patrolling guardian: the encounter has its own sprites
-        playerHp_ = Encounter.Fight(px_, py_, playerHp_, playerDamage_);
-        // A guardian slain is a breath caught: one heart back.
+        uint skill = (Feature.Thing >> 2) & 3;
+        playerHp_ = Encounter.Fight(Feature.Thing, floor_, playerHp_, playerDamage_);
+        held_ = Controls.Fire;
         if (playerHp_ != 0)
         {
+            // A guardian slain is a breath caught: two half hearts back.
+            Maze.Take(cell_);
             playerHp_ = playerHp_ < PlayerMaxHp - KillHeal ? playerHp_ + KillHeal : PlayerMaxHp;
             Hud.SetHealth(playerHp_);
         }
-        // No blank: the HUD stays on screen (combat; DungeonView blanks the
-        // viewport redraw itself). The room is redrawn first so a dead player
-        // falls where he stood, in the room.
-        ApplyRoomColor();
-        EnterRoom(); // the room again: without the monster if it died, with it if the player did
+        // No blank: the HUD stays on screen (DungeonView blanks the viewport
+        // redraw itself). A dead player falls where he stood, in the room.
+        EnterRoom();
         if (playerHp_ == 0)
         {
-            PlayerDied();
-            return false;
+            PlayerDied(GameFlow.ByGuardian);
+            return;
         }
-        return true;
+        uint points = GuardianPoints * (skill + 1);
+        if (Encounter.Flawless)
+            points = points + FlawlessPoints;
+        Score.Prize(points);
     }
 
-    // The player falls in the room, by the guardian that killed them, and the
-    // room slowly darkens around the body; then the run is over (the game
-    // over screen fades in from the black). Nothing is reset here: the next run's Play() sets
-    // everything up again.
-    static void PlayerDied()
+    // The player falls where he stands and the room slowly darkens around
+    // the body; then the run is over. Nothing is reset here: the next run's
+    // Play sets everything up again.
+    static void PlayerDied(uint cause)
     {
+        Bubble.Off();
         Audio.PlayerDied();
         PlayerSprite.Fall();
         for (uint f = 0; f < 120; f++) // he lies there, the torch's ember cooling off
         {
             C64.Screen.WaitForVBlank();
             SpriteStage.Update();
+            Hud.Tick();
         }
+#if !SCENE_TIMING && !SCENE_TIMINGM
         TitleScreen.FadeOut(20); // the room dies around the body, two seconds
-        GameFlow.Lose(); // ends Play(); Main shows the game over screen, then the title
+#endif
+        GameFlow.Lose(cause);
     }
 }

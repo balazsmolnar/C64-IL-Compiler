@@ -11,8 +11,10 @@ namespace Catacombs;
 //   Hud.Render()          draws the whole panel from the current state; only
 //                         needed after something else drew over rows 21-24
 //   Hud.SetHealth(hp)     0..100, five hearts in half-heart steps
-//   Hud.SetTreasure(n)    treasures collected (of Item.Count)
-//   Hud.SetWeapon(damage) weapon icon and attack power
+//   Hud.SetTreasure(n)    relics collected (of 3)
+//   Hud.SetWeapon(damage) weapon icon
+//   Score.Draw()          the score's digits
+//   Hud.Skull(mood)       the skull laughs at the player, or winks at him
 //   Minimap.Enter(x, y)   the player entered maze cell (x, y): reveals it on
 //                         the minimap and moves the "you are here" mark
 //   Hud.Tick()            once a frame: the mark's blink, the heartbeat
@@ -24,6 +26,8 @@ namespace Catacombs;
 static class Hud
 {
     const uint LowHealth = 20;
+    const uint SkullTiles = 40;     // as it is; then winking, laughing: 4 tiles each
+    public const uint Wink = 4, Laugh = 8;
 
     // Tile numbers in hud_Tiles (see art/hud_art.py): every picture is its
     // top cell row, then its bottom cell row.
@@ -35,6 +39,7 @@ static class Hud
     const uint HeartBeat = 0x9A;    // light red
 
     static uint hp_, treasure_, damage_, tick_;
+    static uint mood_, moodTime_;   // the skull's, and how many more changes of face
 
     public static void Render()
     {
@@ -42,7 +47,8 @@ static class Hud
         SetHealth(hp_);
         SetTreasure(treasure_);     // ("/3" is in the picture)
         SetWeapon(damage_);
-        C64.Screen.DrawTiles(31, 22, 6, 3, C64Address.FromLabel("hud_Map"), 0); // the minimap
+        Score.Draw();
+        C64.Screen.DrawTiles(32, 22, 6, 3, C64Address.FromLabel("hud_Map"), 0); // the minimap
     }
 
     public static void SetHealth(uint hp)
@@ -57,8 +63,7 @@ static class Hud
             Tile(1 + half, 1, tile);
             threshold = threshold + 10;
         }
-        // (No colour reset: health only goes up at a new run, whose
-        // Render redraws the panel's colours.)
+        Beat(HeartBody);            // (healed in the middle of a heartbeat)
     }
 
     public static void SetTreasure(uint collected)
@@ -72,13 +77,13 @@ static class Hud
         // Fist below 10, sword 10-19, axe 20-29 (the weapons are 6, 12
         // and 20): the tens digit picks the icon.
         damage_ = damage;
-        // Below 10 the tens cell keeps the picture's blank: power only ever
-        // drops at a new run, which redraws the whole panel.
-        uint tens = damage / 10;
-        Tile(18, 2, WeaponTiles + tens * 4);
-        if (tens != 0)
-            Digit(20, tens);
-        Digit(21, damage % 10);
+        Tile(18, 2, WeaponTiles + damage / 10 * 4);
+    }
+
+    public static void Skull(uint mood)
+    {
+        mood_ = mood;
+        moodTime_ = 8;
     }
 
     public static void Tick()
@@ -89,6 +94,11 @@ static class Hud
         uint t = tick_ & 31;
         if (t == 16)
             Minimap.Flip();         // "you are here": bright / dim, every 32 frames
+        if (moodTime_ != 0 && (t & 7) == 2)
+        {
+            moodTime_ = moodTime_ - 1;
+            Tile(28, 2, SkullTiles + ((moodTime_ & 1) == 0 ? 0u : mood_));
+        }
         // Heartbeat, once every 32 frames: lub (frames 0-3), dub (8-11).
         // (t & 0x13) == 0 on frames 0, 4, 8 and 12: the four changes.
         if (hp_ < LowHealth + 1 && (t & 0x13) == 0)
@@ -108,7 +118,7 @@ static class Hud
         C64.Screen.DrawTiles(column, 22, width, 2, C64Address.FromLabel("hud_Tiles"), index);
     }
 
-    static void Digit(uint column, uint digit)
+    public static void Digit(uint column, uint digit)
     {
         Tile(column, 1, DigitTiles + digit * 2);
     }
@@ -125,6 +135,10 @@ static class HudScene
         C64.Screen.SetBackgroundColor(Colors.Black);
         C64.Screen.SetScreenMode(ScreenMode.MultiColor);
         C64.Screen.BeginUpdate();
+        Maze.Boot();
+        Maze.Generate(3);
+        Score.Boot();
+        Score.Init();
         DungeonView.Render(1, 1); // the real room (the stand-in no longer fits next to the whole game)
         Minimap.Init();
 #if SCENE_HUDFULL

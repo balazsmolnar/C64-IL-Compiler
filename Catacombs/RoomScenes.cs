@@ -1,4 +1,4 @@
-#if SCENE_ROOM4 || SCENE_DEADEND || SCENE_THEME0 || SCENE_THEME1 || SCENE_THEME2 || SCENE_THEME3 || SCENE_THEME4 || SCENE_DOOROPEN || SCENE_SIDEOPEN || SCENE_ROOMTOUR
+#if SCENE_ROOM4 || SCENE_DEADEND || SCENE_THEME0 || SCENE_THEME1 || SCENE_THEME2 || SCENE_THEME3 || SCENE_THEME4 || SCENE_THEME5 || SCENE_DOOROPEN || SCENE_SIDEOPEN || SCENE_ROOMTOUR
 using C64Lib;
 
 namespace Catacombs;
@@ -9,7 +9,7 @@ namespace Catacombs;
 //
 //   ROOM4      a room with all four exits, theme 0, bones and a banner
 //   DEADEND    a dead end: only the south exit, with a grate
-//   THEME0-4   one per palette theme (moss, cold, rust, crypt, bone), each
+//   THEME0-5   one per palette theme (moss, ash, rust, crypt, bone, slime), each
 //              with different doors and props; THEME1 has its left torch out
 //   DOOROPEN   the north door opening, looping (closed, two steps 10 frames apart, open)
 //   SIDEOPEN   the west door, then the east door opening, looping
@@ -38,6 +38,8 @@ static class RoomScenes
         Show(2, DungeonView.North | DungeonView.East | DungeonView.South, DungeonView.Bones | DungeonView.Grate);
 #elif SCENE_THEME3
         Show(3, DungeonView.West | DungeonView.East, DungeonView.Banner | DungeonView.Bones | DungeonView.DarkRight);
+#elif SCENE_THEME5
+        Show(5, DungeonView.North | DungeonView.East, DungeonView.Bones | DungeonView.Grate);
 #elif SCENE_THEME4
         Show(4, DungeonView.North | DungeonView.West | DungeonView.South, DungeonView.Banner | DungeonView.Puddle);
 #elif SCENE_DOOROPEN
@@ -71,6 +73,8 @@ static class RoomScenes
             Frames(40);
         }
 #else
+        Maze.Boot();
+        Maze.Generate(3);
         for (;;)
         {
             for (uint y = 1; y < Maze.Height; y++)

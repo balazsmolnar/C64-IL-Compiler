@@ -71,8 +71,9 @@ namespace Catacombs;
 //               weight, and one let go on the flash is a critical hit for
 //               twice that.
 //
-// The four guardians strike faster and harder in turn; all of them speed up
-// when nearly dead.
+// How fast and hard a guardian strikes is its SKILL (0-3), which grows with
+// the floor and is not tied to its looks (its KIND); below the fourth floor
+// they all hit harder still. All of them speed up when nearly dead.
 //
 // Sprites: 0 the weapon he holds up, 1-2 the player himself (the multicolour
 // top and legs he walks the maze with, seen from behind); 3-5 the embers,
@@ -85,7 +86,7 @@ namespace Catacombs;
 // field), so there are few methods, with few parameters.
 static class Encounter
 {
-    const uint MaxHp = Monster.MaxHp;        // the bar is drawn for 30 points, 4 pixels each
+    const uint MaxHp = 30;                   // the bar is drawn for 30 points, 4 pixels each
     const uint EyeX = 149, EyeGap = 46, EyeY = 117;
     // frames (see the sheets above)
     const uint Stroke = 2, Claws = 4, CritText = 6, Spark = 7;
@@ -107,6 +108,9 @@ static class Encounter
     const uint Watch = 0, WindUp = 1, Open = 2, Volley = 3;     // what the guardian is doing
 
     static uint kind_;       // which guardian: 0-3
+    static uint skill_;      // how good it is at this: 0-3
+    static uint fury_;       // damage on top, deep down
+    public static bool Flawless;    // the player came out of it unhurt
     static uint bar_;        // hit points the bar shows
     static uint tick_;
     static bool eyes_;       // the sprites are the eyes right now, and Idle keeps them burning
@@ -145,18 +149,20 @@ static class Encounter
 
     // Returns the player's health after the fight: 0 = the player died, the
     // guardian lives; anything else = the guardian is dead.
-    public static uint Fight(uint mx, uint my, uint playerHp, uint playerDamage)
+    // `guardian`: kind + 4 * skill (Maze.Guardian's low bits).
+    public static uint Fight(uint guardian, uint floor, uint playerHp, uint playerDamage)
     {
-        kind_ = Monster.FindAt(mx, my);
-        hp_ = Monster.HpAt(mx, my);
-        bar_ = hp_;
+        kind_ = guardian & 3;
+        skill_ = (guardian >> 2) & 3;
+        fury_ = floor < 4 ? 0u : floor < 10 ? floor - 3 : 7u;
+        Flawless = true;
+        hp_ = MaxHp;
+        bar_ = MaxHp;
         player_ = playerHp;
         weapon_ = playerDamage / 10;            // 6, 12, 20: as the HUD picks its icon
         power_ = 2 + weapon_;                   // 2, 3, 4 of the guardian's 30
         Enter();
         Duel();
-        if (hp_ == 0)
-            Monster.DamageAt(mx, my, MaxHp);
         Leave();
         return player_;
     }
@@ -193,11 +199,12 @@ static class Encounter
         if (px_ > goal + 2)
             k = k | 2;
 #else
-        if (C64.IsKeyPressed(Keys.D))
+        uint pressed = Controls.Read();
+        if ((pressed & Controls.Right) != 0)
             k = 1;
-        if (C64.IsKeyPressed(Keys.A))
+        if ((pressed & Controls.Left) != 0)
             k = k | 2;
-        if (C64.IsKeyPressed(Keys.Space))
+        if ((pressed & Controls.Fire) != 0)
             k = k | 8;
 #endif
         return k;
@@ -309,7 +316,7 @@ static class Encounter
                 else if (inv_ == 0 && y > 161 && y < 197 && x - px_ + 8 < 16)
                 {
                     y = 0;
-                    Hurt(3 + kind_);
+                    Hurt(3 + skill_);
                 }
                 else
                 {
@@ -338,8 +345,12 @@ static class Encounter
     static void Hurt(uint damage)
     {
         Audio.Fx(AudioIds.FxHurt);
+        damage = damage + fury_;
         player_ = player_ <= damage ? 0 : player_ - damage;
         Hud.SetHealth(player_);
+        Hud.Skull(Hud.Laugh);
+        Flawless = false;
+        Score.Streak = 1;
         charge_ = 0;                // the arm is knocked down
         inv_ = 40;
         hop_ = 10;
@@ -457,7 +468,7 @@ static class Encounter
                 {
                     Spit();
                     shots_ = shots_ - 1;
-                    clock_ = 22 - (kind_ << 1) - kind_;     // 22, 19, 16, 13 frames apart
+                    clock_ = 22 - (skill_ << 1) - skill_;     // 22, 19, 16, 13 frames apart
                 }
                 else if ((by_[0] | by_[1] | by_[2]) == 0)
                 {
@@ -474,21 +485,21 @@ static class Encounter
             if ((r & 16) == 0)
             {
                 phase_ = Volley;
-                shots_ = 3 + (r & 1) + (kind_ >> 1);
+                shots_ = 3 + (r & 1) + (skill_ >> 1);
                 clock_ = 1;
             }
             else
             {
                 side_ = (r & 1) + 1;
-                feint_ = kind_ == 3 && (r & 8) != 0;
-                if (kind_ >= 2 && (r & 6) == 0)
+                feint_ = skill_ == 3 && (r & 8) != 0;
+                if (skill_ >= 2 && (r & 6) == 0)
                 {
                     side_ = 3;
                     feint_ = false;
                 }
                 phase_ = WindUp;
                 eyes_ = false;
-                clock_ = 36 - (kind_ << 2) - kind_;     // 36, 31, 26, 21 frames of warning
+                clock_ = 36 - (skill_ << 2) - skill_;     // 36, 31, 26, 21 frames of warning
                 Expand(true);
                 Audio.Fx(AudioIds.FxGrowl);
 #if SCENE
@@ -509,11 +520,11 @@ static class Encounter
         eye_ = !eye_;
         uint x = eye_ ? EyeR : EyeL;
         Pair(1, Colors.White, EyeX, EyeY);
-        if (kind_ == 0)
+        if (skill_ == 0)
         {
             Shot(x, px_ < x ? 255u : 1u, 2);
         }
-        else if (kind_ >= 2 && (shots_ & 1) == 0)
+        else if (skill_ >= 2 && (shots_ & 1) == 0)
         {
             Shot(EyeL, 1, 2);
             Shot(EyeR, 255, 2);
@@ -526,10 +537,10 @@ static class Encounter
             bool back = d >= 128;
             if (back)
                 d = 0 - d;
-            d = kind_ == 3 ? d >> 4 : (d >> 5) + (d >> 7);
+            d = skill_ == 3 ? d >> 4 : (d >> 5) + (d >> 7);
             if (back)
                 d = 0 - d;
-            Shot(x, d, kind_ == 3 ? 3u : 2u);
+            Shot(x, d, skill_ == 3 ? 3u : 2u);
         }
     }
 
@@ -552,7 +563,7 @@ static class Encounter
     {
         phase_ = Watch;
         eyes_ = true;
-        uint t = 48 + (C64.Random() & 63) - (kind_ << 3);
+        uint t = 48 + (C64.Random() & 63) - (skill_ << 3);
         if (hp_ < 11)
             t = t >> 1;
         clock_ = t;
@@ -617,13 +628,13 @@ static class Encounter
         Expand(false);
         if (hit)
         {
-            Hurt(8 + kind_ + kind_);
+            Hurt(8 + skill_ + skill_);
             Rest();
         }
         else
         {
             phase_ = Open;
-            clock_ = 72 - (kind_ << 2) - (kind_ << 1);  // 72, 66, 60, 54 frames
+            clock_ = 72 - (skill_ << 2) - (skill_ << 1);  // 72, 66, 60, 54 frames
         }
     }
 
@@ -722,6 +733,7 @@ static class Encounter
         {
             C64.Screen.WaitForVBlank();
             tick_ = tick_ + 1;
+            Hud.Tick();
             if (look_ != 0)
                 look_ = look_ - 1;
             if ((C64.Random() & 3) == 0 && bar_ != 0)       // (still while it dies)
@@ -908,6 +920,7 @@ static class Encounter
 #else
         kind_ = 0;
 #endif
+        skill_ = kind_;
         for (;;)
         {
             hp_ = MaxHp;

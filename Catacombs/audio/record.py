@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -33,14 +34,15 @@ import vice_record  # noqa: E402
 SCENES = {
     'EXPLORE': 112,   # the 92 s tune and the start of its second time round
     'COMBAT': 48,     # 20 s loop, twice
-    'TITLE': 24,      # the jingle, then the exploration tune taking over
+    'TITLE': 60,      # 27 s, the last 23 of them a loop
+    'SNEAK': 44,      # 36 s loop
     'DEATH': 20,
     'VICTORY': 22,    # 5 s of exploration, the fanfare breaking in, exploration resuming
     'RESUME': 30,     # 10 s of exploration, 5 s of combat, exploration resumed where it was
-    'SFX': 28,        # every effect in turn, 2 s apart, no music
-    'SFXMIX': 28,     # the same over the exploration tune
-    'SFXCOMBAT': 28,  # the same over the combat tune
-    'SFXGATED': 28,   # the same while voice 3 holds a chord (gate on)
+    'SFX': 38,        # every effect in turn, 2 s apart, no music
+    'SFXMIX': 38,     # the same over the exploration tune
+    'SFXCOMBAT': 38,  # the same over the combat tune
+    'SFXGATED': 38,   # the same while voice 3 holds a chord (gate on)
 }
 
 
@@ -83,10 +85,12 @@ if __name__ == '__main__':
         print('built', s, flush=True)
     build('')
 
-    for s in scenes:
+    def dump(s):
         vice_record.record(os.path.join(a.out, s + '.prg'), os.path.join(a.out, s + '.dump.txt'),
                            SCENES[s], dump=True)
         print('dumped', s, flush=True)
+    with ThreadPoolExecutor(4) as pool:         # (each its own VICE, in warp mode)
+        list(pool.map(dump, scenes))
     if not a.no_wav:
         jobs = [vice_record.Recording(os.path.join(a.out, s + '.prg'),
                                       os.path.join(a.out, '%s-%s.wav' % (s, a.sid)),

@@ -1,6 +1,6 @@
 using C64Lib;
 
-// The ossuary gate: one picture for the title, game over and victory screens
+// The ossuary gate: one picture for the title, game over and floor cleared screens
 // (art/title_art.py).
 // Sprite frames: 0-2 flame, 3 and 5 the hooded figure (lantern swinging),
 // 4 eyes, 6 embers, 7 relic.
@@ -40,14 +40,14 @@ namespace Catacombs;
 // The three full-screen pictures around the game, all drawn by Show(): the
 // picture goes up blanked and dimmed, then light spreads over it from the
 // gate outwards -- to torchlight (title), to cold stone (game over) or to
-// daylight in the gate (victory). Rows 0-20 are the multicolour picture,
+// light in the gate (a floor cleared: the way down). Rows 0-20 are the multicolour picture,
 // rows 21-24 hi-res text below a raster split. FadeOut() takes any screen
 // to black.
 //
 // State is in static fields, not locals: they compile to much shorter code.
 static class TitleScreen
 {
-    public const uint Title = 0, GameOver = 1, Victory = 2;
+    public const uint Title = 0, GameOver = 1, Cleared = 2;
 
     const uint Rows = 21;               // cell rows of the picture
     const uint PromptRow = 22, InfoRow = 24;
@@ -71,10 +71,43 @@ static class TitleScreen
     public static ulong Timer;
 #endif
 
-    // Shows a screen and returns when fire / SPACE is pressed (held for two
-    // frames, after a release). `value` is the number of relics shown on the
-    // game over screen.
-    public static void Show(uint kind, uint value)
+    const uint InfoCount = 8;
+    static readonly string[] Infos =
+    {
+        "FIND 3 RELICS AND GET BACK OUT ALIVE",
+        "  JOYSTICK IN PORT 2, OR WASD+SPACE ",
+        " DUEL: HOLD FIRE, LET GO ON WHITE!  ",
+        " DODGE A CLAW, THEN HIT WITH ALL    ",
+        " PRIZES IN A ROW PAY UP TO 9 TIMES  ",
+        " NOT EVERY CHEST IS A CHEST.        ",
+        " DAWDLE, AND SOMEBODY COMES FOR YOU ",
+        "  WRITTEN IN C# - B. MOLNAR 2026    ",
+    };
+    // By what killed him (GameFlow), two each.
+    static readonly string[] Epitaphs =
+    {
+        "HERE LIES A HERO. MOSTLY OVER THERE.  ",
+        "HE BROUGHT A KNIFE TO A SKULL FIGHT.  ",
+        "EATEN BY FURNITURE.                   ",
+        "HE THOUGHT INSIDE THE BOX.            ",
+        "DEATH WAS EARLY. HE WAS LATE.         ",
+        "HE SHOULD HAVE LEFT AT THE FIRST TOLL.",
+    };
+    static readonly string[] Ranks =
+    {
+        "RAT SNACK", "BONE TRIPPER", "GRAVE ROBBER", "GHOUL BOTHERER", "CRYPT LORD", "TAX COLLECTOR",
+    };
+    static readonly string[] Cheers =
+    {
+        "THE SKELETONS WANT THEIR THINGS BACK. ",
+        "GOOD NEWS: THERE IS ANOTHER CELLAR.   ",
+        "THE WAY OUT IS DOWN. IT ALWAYS IS.    ",
+        "NOBODY HAS EVER CLEANED DOWN THERE.   ",
+    };
+
+    // Shows a screen and returns when fire is pressed (held for two frames,
+    // after a release). `floor`: the one the player died on, or cleared.
+    public static void Show(uint kind, uint floor)
     {
         kind_ = kind;
         flame_ = (uint)C64Address.FromLabel("frm_Title");
@@ -93,7 +126,7 @@ static class TitleScreen
             C64.Screen.RemapCellColors(0, 0, 40, Rows, C64Address.FromLabel("pal_GoDim"));
             inner_ = C64Address.FromLabel("pal_GoBright");
         }
-        else if (kind == Victory)
+        else if (kind == Cleared)
         {
             // The torches are out: the wall beyond the gate's light is cold
             // and dim, the logo stays gold, and only the gate's 16 columns
@@ -138,16 +171,25 @@ static class TitleScreen
         else if (kind == GameOver)
         {
             C64.FillMemory(SpriteEnable, 0x38, 1);
-            C64.Screen.DrawText(11, PromptRow, "YOU HAVE PERISHED", 0xA0);
-            C64.Screen.DrawText(8, InfoRow, "RELICS RECOVERED:   OF 3", 0xC0);
-            C64.Screen.DrawText(26, InfoRow, value.ToString(), 0x10);
+            C64.Screen.DrawText(1, 21, Epitaphs[GameFlow.Cause * 2 + (floor & 1)], 0xA0);
+            C64.Screen.DrawText(1, 22, "DIED ON DEPTH    AS A", 0xF0);
+            C64.Screen.DrawText(15, 22, floor.ToString(), 0x10);
+            C64.Screen.DrawText(23, 22, Ranks[Score.Rank()], 0x70);
+            C64.Screen.DrawText(1, 24, "SCORE           BEST", 0xC0);
+            Score.Write(7, 24, false, 0x10);
+            Score.Write(22, 24, true, 0x10);
+            if (Score.Record)
+                C64.Screen.DrawText(29, 24, "NEW BEST!", 0x70);
         }
         else
         {
             C64.FillMemory(SpriteEnable, 0x41, 1);   // the torches have burnt out
             C64.Screen.RemapCellColors(17, 19, 6, 1, inner_);   // a pale wedge of daylight on the floor
-            C64.Screen.DrawText(7, PromptRow, "YOU ESCAPED THE CATACOMBS", 0x70);
-            C64.Screen.DrawText(9, InfoRow, "ALL 3 RELICS RECOVERED", 0xF0);
+            C64.Screen.DrawText(4, 21, "DEPTH    CLEARED!  SCORE", 0x70);
+            C64.Screen.DrawText(10, 21, floor.ToString(), 0x10);
+            Score.Write(29, 21, false, 0x10);
+            C64.Screen.DrawText(1, 22, Cheers[floor & 3], 0xF0);
+            C64.Screen.DrawText(10, InfoRow, "FIRE: ONE MORE FLOOR", 0x10);
         }
 
         lit_ = 1;
@@ -210,18 +252,9 @@ static class TitleScreen
         if (kind_ == Title && tick_ == 128)
         {
             info_++;
-            if (info_ == 5)
+            if (info_ == InfoCount)
                 info_ = 0;
-            if (info_ == 0)
-                C64.Screen.DrawText(2, InfoRow, " FIND 3 RELICS, BRING THEM BACK OUT ", 0xF0);
-            if (info_ == 1)
-                C64.Screen.DrawText(2, InfoRow, "  WALK: W A S D     ACT: SPACE      ", 0xF0);
-            if (info_ == 2)
-                C64.Screen.DrawText(2, InfoRow, " DUEL: HOLD SPACE, STRIKE ON WHITE  ", 0xF0);
-            if (info_ == 3)
-                C64.Screen.DrawText(2, InfoRow, " DODGE: PRESS THE KEY THAT FLASHES  ", 0xF0);
-            if (info_ == 4)
-                C64.Screen.DrawText(2, InfoRow, "  WRITTEN IN C# - B. MOLNAR 2026    ", 0xB0);
+            C64.Screen.DrawText(2, InfoRow, Infos[info_], 0xF0);
         }
 
 #if SCENE
@@ -232,10 +265,9 @@ static class TitleScreen
                 return false;
         }
 #endif
-        // Fire on a joystick in port 2, or SPACE: held for two frames, and
-        // only after it has been seen released (the press that ended the
-        // last screen does not count).
-        if (C64.IsKeyPressed(Keys.Space) || ((uint)C64.Joysticks.Joystick2.Pressed & 16) != 0)
+        // Fire: held for two frames, and only after it has been seen
+        // released (the press that ended the last screen does not count).
+        if ((Controls.Read() & Controls.Fire) != 0)
         {
             if (fire_ == 255)
                 return true;

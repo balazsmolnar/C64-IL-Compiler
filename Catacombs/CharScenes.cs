@@ -5,8 +5,8 @@ namespace Catacombs;
 
 // Scene builds for judging the sprites without playing ("-Scene CHAR_..."
 // with tools/catacombs-shot.ps1; any scene name starting CHAR_ lands here).
-// They run the game's own sprite code (SpriteStage, PlayerSprite, Spider,
-// Monster, Item) on a stand-in room: dark dithered stone drawn to the fixed
+// They run the game's own sprite code (SpriteStage, PlayerSprite, Vermin,
+// Feature) on a stand-in room: dark dithered stone drawn to the fixed
 // room geometry (art/standin_room.py). The stand-in is not in the normal
 // build and is not the game's room art.
 //
@@ -18,29 +18,34 @@ namespace Catacombs;
 //   CHAR_WRAITH     } walks the same rectangle around it, passing in front of
 //   CHAR_SPIDER    /  it and behind it (depth sorting)
 //   CHAR_TREASURE  \
-//   CHAR_SWORD      } a room with that pickup on the floor
-//   CHAR_AXE       /
+//   CHAR_SWORD     /  a room with that pickup on the floor
+//   CHAR_MIMIC    a mimic, showing its teeth now and then; the player talks
+//   CHAR_REAPER   the Reaper after the player, and a chicken
 //   CHAR_POSES     standing, striking, hit (white flash), slain; about 1.3 s each
 //   CHAR_PARADE    every frame of both sheets, eight at a time, a new page
 //                  every 2.5 s (6 pages)
 static class CharScenes
 {
+    const uint RoomX = 1, RoomY = 1, Cell = 40;
+    const uint Blade = 0;
 #if SCENE_CHAR_SKELETON || SCENE_CHAR_TIMING   // (timing: in a guarded room, the heaviest case)
-    const uint RoomX = 5, RoomY = 3;
+    const uint Thing = Maze.Guardian;
 #elif SCENE_CHAR_GHOUL
-    const uint RoomX = 9, RoomY = 5;
+    const uint Thing = Maze.Guardian + 1;
 #elif SCENE_CHAR_WRAITH
-    const uint RoomX = 1, RoomY = 8;
+    const uint Thing = Maze.Guardian + 2;
 #elif SCENE_CHAR_SPIDER
-    const uint RoomX = 7, RoomY = 9;
+    const uint Thing = Maze.Guardian + 3;
 #elif SCENE_CHAR_TREASURE
-    const uint RoomX = 7, RoomY = 3;
+    const uint Thing = Maze.Relic;
+#elif SCENE_CHAR_MIMIC
+    const uint Thing = Maze.Mimic;
+#elif SCENE_CHAR_REAPER
+    const uint Thing = Maze.Chicken;
 #elif SCENE_CHAR_SWORD
-    const uint RoomX = 3, RoomY = 1;
-#elif SCENE_CHAR_AXE
-    const uint RoomX = 5, RoomY = 7;
+    const uint Thing = Maze.Weapon;
 #else
-    const uint RoomX = 1, RoomY = 1;
+    const uint Thing = Maze.Nothing;
 #endif
 
     public static void Run()
@@ -48,16 +53,20 @@ static class CharScenes
         C64.Screen.SetBorderColor(Colors.Black);
         C64.Screen.SetBackgroundColor(Colors.Black);
         C64.Screen.SetScreenMode(ScreenMode.MultiColor);
+        Maze.Boot();
+        Maze.Generate(1);
+        Bubble.Init();
         DungeonView.Render(RoomX, RoomY); // the real room (the stand-in no longer fits next to the whole game)
 
         SpriteStage.Init();
 #if SCENE_CHAR_PARADE
         Parade();
 #else
-        Spider.Init();
-        Monster.Init();
-        Item.Init();
-        Weapon.Init();
+        Vermin.Init();
+#if SCENE_CHAR_REAPER
+        Vermin.Wake(1);
+#endif
+        Feature.Place(Thing, Cell, Blade);
 
         uint x = 28, depth = 22;
         PlayerSprite.Init(RoomProjection.ScreenX(x, depth), RoomProjection.ScreenY(depth));
@@ -67,19 +76,25 @@ static class CharScenes
             C64.Screen.WaitForVBlank();
 #if SCENE_CHAR_TIMING
             C64.Screen.SetBorderColor(Colors.Red);
-            Spider.Animate();
+            Vermin.Animate();
             C64.Screen.SetBorderColor(Colors.Green);
-            Monster.Animate(RoomX, RoomY);
+            Feature.Animate();
             C64.Screen.SetBorderColor(Colors.Blue);
             SpriteStage.Update();
             C64.Screen.SetBorderColor(Colors.Yellow);
 #else
-            Spider.Animate();
-            Monster.Animate(RoomX, RoomY);
+            Vermin.Animate();
+            Feature.Animate();
             SpriteStage.Update();
 #endif
 
             uint leg = t >> 6;
+#if SCENE_CHAR_MIMIC
+            if (t == 60)
+                Bubble.Say2("IS IT", "A BOX?");
+            if (t == 200)
+                Bubble.Prize(25, 3);
+#endif
 #if SCENE_CHAR_POSES
             if ((t & 63) == 0)
             {

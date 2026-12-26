@@ -38,6 +38,15 @@ static class DungeonView
     static uint cue_;           // the door the player is at
     static uint cueShown_;      // the door whose colours are swapped right now (0 = none)
 
+    // The room picture is drawn at every door: decoded the fast way it costs
+    // 700 bytes more and leaves the screen black for half as long (some 6
+    // frames, not 14). Most scene builds have no room for that.
+#if SCENE && !SCENE_ROOMTOUR
+    public const bool FastRoom = false;
+#else
+    public const bool FastRoom = true;
+#endif
+
     public static void Render(uint px, uint py)
     {
         uint doors = 0;

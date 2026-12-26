@@ -13,6 +13,11 @@ using C64Lib;
 // prints the frame order the numbers in Catacombs.Frame below repeat.
 [assembly: RawSprites(Order = 0, Resource = "chars_mc.spr", Label = "Chars")]
 [assembly: RawSprites(Order = 1, Resource = "chars_hi.spr", Label = "CharsHi")]
+// The loot, the mimic, the Reaper (multicolour), the splat and the speech
+// bubble's two frames (hi-res), art/things_art.py. Past the 64 frames that
+// cost no memory, where the bubble's have to be (Bubble.cs draws in them).
+[assembly: RawSprites(Order = 22, Resource = "things_mc.spr", Label = "Things")]
+[assembly: RawSprites(Order = 23, Resource = "things_hi.spr", Label = "Bubble")]
 
 
 #if SCENE_TECHDEMO
@@ -43,5 +48,11 @@ namespace Catacombs
         public const uint Overlay = 0;      // + facing; 4 raise, 5 slash
         public const uint Crawler = 6;      // two running stances, then at rest
         public const uint Spark = 9;
+
+        // Things (add SpriteStage.Things); 0-2 are the relics
+        public const uint Chest = 3, ChestOpen = 4, MimicOpen = 5;
+        public const uint Potion = 6, Chicken = 7;
+        public const uint Reaper = 8;       // two frames
+        public const uint Splat = 10;       // (hi-res: the first of the sheet after it)
     }
 }

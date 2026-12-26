@@ -19,7 +19,7 @@ static class PlayerSprite
 
 
     // His cloak's colour: red, except in rooms that would swallow it (set
-    // per room by Monster.Setup).
+    // per room by Program.EnterRoom).
     public static uint Cloak = (uint)Colors.Red;
 
     static uint facing_, pose_;
@@ -136,10 +136,15 @@ static class PlayerSprite
         if (idle_ > 150 && pose_ == Walking)
         {
             // Left standing for six seconds he turns to look at the player,
-            // and after three more taps his foot.
+            // after three more he taps his foot, and then he speaks up.
             top = Down;
             if (idle_ > 225)
                 legs = (tick_ >> 3) & 1;
+            if (idle_ == 250)
+            {
+                idle_ = 151;
+                Quips.Bored();
+            }
         }
         else if (pose_ == Striking)
         {

@@ -140,7 +140,7 @@ class ILStringLifetimePass : ICompilerPass
         });
     }
 
-    private static IEnumerable<MethodBase> ProgramMethods(CompilerContext context)
+    internal static IEnumerable<MethodBase> ProgramMethods(CompilerContext context)
     {
         const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
         Type[] types;

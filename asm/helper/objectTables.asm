@@ -146,6 +146,14 @@ StaticFrames        .fill StaticFramesSize - StaticFramesZpSize
 sf .function rel_pos
 .endfunction (512-rel_pos) < StaticFramesZpSize ? StaticFramesZp + 512 - rel_pos : StaticFrames + 512 - rel_pos - StaticFramesZpSize
 
+; The static arrays with a fixed address that are not constant tables
+; (Compiler/ILFixedStaticArrayPass.cs; each one's label is in generated.asm),
+; cleared at startup by #clear_static_arrays (heap.asm).
+.weak
+StaticArraysSize = 0
+.endweak
+StaticArrays        .fill StaticArraysSize
+
 ; Shared scratch buffer for String_Concat/String_PadLeft (asm/helper/
 ; stringops.asm) -- deliberately separate from tostring_buffer above: a
 ; concat's input is often a ToString() result still sitting in

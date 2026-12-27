@@ -53,7 +53,7 @@ static class TopOfStackInA
         ["pushfld8"] = Always, ["pushfld8_at"] = Always, ["pushfld8_cached"] = Always,
         ["pushfld16"] = Always, ["pushfld16_at"] = Always, ["pushfld16_cached"] = Always,
         ["ldfld8"] = Always, ["ldfld16"] = Always, ["ldelem"] = Always, ["ldelemRef"] = Always,
-        ["ldelem16"] = Always, ["ldlen"] = Always, ["ldlen16"] = Always,
+        ["ldelem16"] = Always, ["ldelem_at"] = Always, ["ldelem16_at"] = Always, ["ldlen"] = Always, ["ldlen16"] = Always,
         // jsr newObjL/newObjLInit/Multiply8/DivConst8_d: the result comes back in A, flags unrelated.
         ["newObjInit"] = Never, ["newArr"] = Never, ["newArrRef"] = Never, ["newArr16"] = Never,
         ["newArrInit"] = Never, ["mul8"] = Never, ["mul8_tail"] = Never, ["rem_const8"] = Never,
@@ -110,6 +110,7 @@ static class TopOfStackInA
             "compareLess16", "compareGreater16", "compareLess_unsigned16", "compareGreater_unsigned16",
             "newArr", "newArrRef", "newArr16", "stfld8", "stfld16", "stelem", "stelemRef", "stelem16",
             "ldfld8", "ldfld16", "ldelem", "ldelemRef", "ldelem16", "ldlen", "ldlen16",
+            "ldelem_at", "ldelem16_at", "stelem_at", "stelem16_at",
             "stack_duplicate8", "switch",
             "branch_true16", "branch_false16",
             "branch_equal8", "branch_equal_const", "branch_equal16",

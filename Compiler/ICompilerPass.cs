@@ -172,6 +172,13 @@ class CompilerContext
     }
     public bool IsLive(Type type) => LiveTypes == null || LiveTypes.Contains(type);
 
+    // ILFixedStaticArrayPass: the static array fields whose label is the
+    // array's own address (no handle, no field), and what Decode does to the
+    // methods that use them.
+    public bool FixedStaticArrays { get; set; } = true;
+    public HashSet<FieldInfo> FixedArrayFields { get; } = new();
+    public Dictionary<MethodBase, ILFixedStaticArrayPass.Plan> FixedArrayPlans { get; } = new();
+
     // ILInitializerTempPass: can a method reach GC.Collect?
     public Dictionary<MethodBase, bool> MayCollect { get; } = new();
 

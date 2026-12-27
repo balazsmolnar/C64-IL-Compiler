@@ -67,42 +67,14 @@ class ILStaticArrayInitializerPass : ICompilerMethodPass
             ArrayLimits.Check(elementType, length);
             var blobField = context.Method.ReflectedType.Module.ResolveField((int)lines[i + 2].OriginalParameter);
 
-            var array = Array.CreateInstance(elementType, length);
-            System.Runtime.CompilerServices.RuntimeHelpers.InitializeArray(array, blobField.FieldHandle);
-
-            // #newArrInit's "size" is a raw BYTE count copied straight into
-            // the new heap object (heap.asm's newObjLInit does a literal
-            // byte-for-byte copy, no per-element width awareness at all) --
-            // for a multi-byte element type (long/ulong, 2 bytes each in
-            // this compiler; TypeExtensions.GetStorageBytes) that's
-            // array.Length * elementBytes, not array.Length itself, and
-            // each element needs to contribute that many LOW-byte-first
-            // bytes to the blob (matching heap.asm's ldelem16/stelem16,
-            // which read/write low then high at byte offset index*2) --
-            // not one decimal value per element the way the 1-byte case
-            // works. Missing this originally corrupted every 2-byte-element
-            // array literal silently: e.g. Hunchback's ulong[]
-            // ScoreMultipliers table only had half its real byte count
-            // copied in, so Ldelem16 read adjacent PAIRS of small values as
-            // one garbled 16-bit multiplier (a completion bonus in the tens
-            // of thousands instead of 10-80) -- 1-byte element types
-            // (int[]/uint[], TickThresholds alongside it in that same
-            // table) were never affected, which is why this went unnoticed
-            // until a 2-byte array literal was actually exercised.
             var elementBytes = elementType.GetStorageBytes();
-            var mem = new string[array.Length * elementBytes];
-            for (int k = 0; k < array.Length; k++)
-            {
-                var value = Convert.ToInt64(array.GetValue(k));
-                for (int b = 0; b < elementBytes; b++)
-                    mem[k * elementBytes + b] = ((value >> (8 * b)) & 0xFF).ToString();
-            }
+            var mem = BlobBytes(elementType, length, blobField);
 
             var memLabel = context.CompilerContext.GetInitValueLabel(string.Join(',', mem));
 
             var newOperation = new ILOperation
             {
-                Operation = new OpNewArrInit(array.Length * elementBytes, memLabel),
+                Operation = new OpNewArrInit(length * elementBytes, memLabel),
             };
             newOperation.RawParameter = newOperation.Operation.ConvertParameter(context, null);
             newOperation.StackContent = lines[i].StackContent;
@@ -129,5 +101,41 @@ class ILStaticArrayInitializerPass : ICompilerMethodPass
             lines[i + 2].Optimized = true;
             lines[i + 3].Optimized = true;
         }
+    }
+
+    // The array's bytes as asm operands, in memory order.
+    internal static string[] BlobBytes(Type elementType, int length, FieldInfo blobField)
+    {
+        var array = Array.CreateInstance(elementType, length);
+        System.Runtime.CompilerServices.RuntimeHelpers.InitializeArray(array, blobField.FieldHandle);
+
+        // #newArrInit's "size" is a raw BYTE count copied straight into
+        // the new heap object (heap.asm's newObjLInit does a literal
+        // byte-for-byte copy, no per-element width awareness at all) --
+        // for a multi-byte element type (long/ulong, 2 bytes each in
+        // this compiler; TypeExtensions.GetStorageBytes) that's
+        // array.Length * elementBytes, not array.Length itself, and
+        // each element needs to contribute that many LOW-byte-first
+        // bytes to the blob (matching heap.asm's ldelem16/stelem16,
+        // which read/write low then high at byte offset index*2) --
+        // not one decimal value per element the way the 1-byte case
+        // works. Missing this originally corrupted every 2-byte-element
+        // array literal silently: e.g. Hunchback's ulong[]
+        // ScoreMultipliers table only had half its real byte count
+        // copied in, so Ldelem16 read adjacent PAIRS of small values as
+        // one garbled 16-bit multiplier (a completion bonus in the tens
+        // of thousands instead of 10-80) -- 1-byte element types
+        // (int[]/uint[], TickThresholds alongside it in that same
+        // table) were never affected, which is why this went unnoticed
+        // until a 2-byte array literal was actually exercised.
+        var elementBytes = elementType.GetStorageBytes();
+        var mem = new string[array.Length * elementBytes];
+        for (int k = 0; k < array.Length; k++)
+        {
+            var value = Convert.ToInt64(array.GetValue(k));
+            for (int b = 0; b < elementBytes; b++)
+                mem[k * elementBytes + b] = ((value >> (8 * b)) & 0xFF).ToString();
+        }
+        return mem;
     }
 }

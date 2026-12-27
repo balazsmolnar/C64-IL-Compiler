@@ -133,6 +133,7 @@ class ILMethodCodePass : ICompilerMethodPass
         // any parameter is converted: their constructors are not resolvable.
         SpreadSupport.Rewrite(context, lines);
         ElementAddressSupport.Rewrite(context, lines);
+        ILFixedStaticArrayPass.Rewrite(context, lines);
 
         foreach (var operation in lines)
         {

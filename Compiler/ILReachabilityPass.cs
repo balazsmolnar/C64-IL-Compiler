@@ -325,7 +325,7 @@ class ILReachabilityPass : ICompilerPass
     private static bool IsNUnit(CustomAttributeData a) =>
         a.AttributeType.Namespace != null && a.AttributeType.Namespace.StartsWith("NUnit");
 
-    private static string RawAssemblyText(CompilerContext context)
+    internal static string RawAssemblyText(CompilerContext context)
     {
         var text = new System.Text.StringBuilder();
         foreach (var attr in context.Assembly.GetCustomAttributes(typeof(RawAssemblyAttribute), false).OfType<RawAssemblyAttribute>())

@@ -63,6 +63,13 @@ class ILMethodStaticArrayAccessOptimizer : ICompilerMethodPass
         if (!type.IsArray)
             return false;
         var element = type.GetElementType();
+        // A string is a 2-byte pointer: only at a fixed address, where the
+        // access is the shorter one however rare it is.
+        if (l.Operation is OpFixedArray && element == typeof(string))
+        {
+            elementBytes = 2;
+            return true;
+        }
         if (!element.IsValueType || element == typeof(float))
             return false;
         elementBytes = element.GetStorageBytes();
@@ -125,8 +132,10 @@ class ILMethodStaticArrayAccessOptimizer : ICompilerMethodPass
             }
             if (!IsPureValueOp(l))
                 return -1;
-            // Something consumed the array or the index: not a plain store.
-            if (l.StackContent == null || l.StackContent.Count < depth + 2)
+            // Every one of these leaves its result on top. Where that is not
+            // above the index, it consumed the index (a[i + 1] = ..., or the
+            // "index" was the inner array of a[b[1]] = ...): not a plain store.
+            if (l.StackContent == null || l.StackContent.Count < depth + 3)
                 return -1;
         }
         return -1;

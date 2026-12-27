@@ -103,15 +103,15 @@ static class Helper
         Assert.That(emulator.HardwareStackPointer, Is.EqualTo(stackBefore), "stack unbalanced");
     }
 
-    internal static Emulator AssembleAndLoad(string source, bool noStaticFrames)
+    internal static Emulator AssembleAndLoad(string source, bool noStaticFrames, params string[] compilerArgs)
     {
         var tass = Environment.GetEnvironmentVariable("TASS_EXE") ?? @"c:\tools\64tass-1.60.3243\64tass.exe";
         if (!File.Exists(tass))
             Assert.Ignore($"64tass not found at {tass} (set TASS_EXE).");
 
-        var (exit, output) = noStaticFrames
-            ? DiagnosticsTests.CompileProgram(source, "--no-static-frames")
-            : DiagnosticsTests.CompileProgram(source);
+        if (noStaticFrames)
+            compilerArgs = [.. compilerArgs, "--no-static-frames"];
+        var (exit, output) = DiagnosticsTests.CompileProgram(source, compilerArgs);
         Assert.That(exit, Is.EqualTo(0), output);
 
         var dir = Path.GetDirectoryName(DiagnosticsTests.lastOutDir);

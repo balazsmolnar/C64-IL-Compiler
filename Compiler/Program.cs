@@ -43,11 +43,14 @@ class Program
         // files.
         var staticFrames = int.TryParse(Environment.GetEnvironmentVariable("C64_STATIC_FRAMES"), out var level) ? level : 2;
         var deadCodeElimination = true;
+        var fixedArrays = true;
         var positional = new List<string>();
         foreach (var arg in args)
         {
             if (arg == "--no-dce")
                 deadCodeElimination = false;
+            else if (arg == "--no-fixed-arrays")
+                fixedArrays = false;
             else if (arg == "--no-static-frames")
                 staticFrames = 0;
             else if (arg == "--static-frames")
@@ -87,6 +90,7 @@ class Program
                 EmitDebugInfo = emitDebugInfo,
                 StaticFramesLevel = staticFrames,
                 DeadCodeElimination = deadCodeElimination,
+                FixedStaticArrays = fixedArrays,
             };
             var passes = new List<ICompilerPass> {
                 new ILRawAssemblyPass(),
@@ -97,6 +101,10 @@ class Program
                 // (shared scratch buffer) where it would outlive the next
                 // one; ILCodePass throws its diagnostics with its own.
                 new ILStringLifetimePass(),
+                // Whole-program: which static arrays get a fixed address
+                // instead of a heap handle. Before every pass that decodes
+                // a method to keep it (inlining): Decode applies its plan.
+                new ILFixedStaticArrayPass(),
                 // Whole-program pre-pass, must run before ILCodePass's own
                 // method loop starts: ILMethodInliningPass (inside that loop)
                 // needs a COMPLETE per-callee call-site count while still

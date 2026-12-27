@@ -22,7 +22,22 @@ abstract class OpStaticArrayAccess : OpBase
         ElementBytes = elementBytes;
     }
 
-    // Y = index * element size; X = the array's handle; tmpPointer = its data.
+    // The array's own address (ILFixedStaticArrayPass), or null: a handle.
+    protected string FixedLabel => (_array.Operation as OpFixedArray)?.Label;
+
+    // Fixed array, constant index: the element's address.
+    protected string FixedElement => _index.Operation is OpLdConst ? $"{FixedLabel}+{(int)_index.RawParameter * ElementBytes}" : null;
+
+    // Fixed array: the index can go into Y without touching A.
+    protected string IndexToY => ElementBytes != 1 ? null : _index.Operation switch
+    {
+        OpLdsld => $"ldy {_index.RawParameter}",
+        _ when _promotedSlot != null => $"ldy {_promotedSlot}",
+        _ when LocalsAccess.IsStatic(_index.RawParameter) => LocalsAccess.Load(_index.RawParameter, "ldy"),
+        _ => null,
+    };
+
+    // Y = index * element size, and for a heap array X = the array's handle; tmpPointer = its data.
     protected string Address()
     {
         string y;
@@ -42,7 +57,7 @@ abstract class OpStaticArrayAccess : OpBase
                 y = $"{LocalsAccess.Load(_index.RawParameter)}\n{(wide ? "asl\n" : "")}tay";
                 break;
         }
-        return $"{y}\nldx {_array.RawParameter}\njsr resolveObjPtr";
+        return FixedLabel != null ? IndexToY ?? y : $"{y}\nldx {_array.RawParameter}\njsr resolveObjPtr";
     }
 }
 
@@ -53,7 +68,10 @@ class OpStaticArrayLoad : OpStaticArrayAccess
     }
 
     public override string Emit(CompilerMethodContext context, ILOperation operation) =>
-        Address() + (ElementBytes == 2
+        FixedLabel is string label
+            ? FixedElement is string element ? $"#stack_push_var{(ElementBytes == 2 ? "16" : "8")} {element}"
+            : Address() + (ElementBytes == 2 ? $"\nlda {label}+1,y\npha\nlda {label},y\npha" : $"\nlda {label},y\npha")
+        : Address() + (ElementBytes == 2
             ? "\niny\nlda (tmpPointer),y\npha\ndey\nlda (tmpPointer),y\npha"
             : "\nlda (tmpPointer),y\npha");
 }
@@ -65,7 +83,12 @@ class OpStaticArrayStore : OpStaticArrayAccess
     }
 
     public override string Emit(CompilerMethodContext context, ILOperation operation) =>
-        Address() + (ElementBytes == 2
+        FixedLabel is string label
+            ? FixedElement is string element ? $"{(ElementBytes == 2 ? "#stack_pull_int16" : "#stack_pull_int8")} {element}"
+            // (pulled first when it can be: the value may then stay in A)
+            : IndexToY is string y ? $"pla\n{y}\nsta {label},y"
+            : Address() + (ElementBytes == 2 ? $"\npla\nsta {label},y\npla\nsta {label}+1,y" : $"\npla\nsta {label},y")
+        : Address() + (ElementBytes == 2
             ? "\npla\nsta (tmpPointer),y\niny\npla\nsta (tmpPointer),y"
             : "\npla\nsta (tmpPointer),y");
 }

@@ -330,6 +330,85 @@ ldelem16 .macro
   #stack_push_tos
 .endm
 
+; Element access of a static array at a fixed address (its label), only the
+; index (and the value) on the stack -- Compiler/ILFixedStaticArrayPass.cs.
+ldelem_at .macro array
+  #stack_pull_int_y
+  lda \array,y
+  #stack_push_tos
+.endm
+
+ldelem16_at .macro array
+  #stack_pull_int_a
+  asl
+  tay
+  lda \array+1,y
+  #stack_push_int_a
+  lda \array,y
+  #stack_push_tos
+.endm
+
+stelem_at .macro array
+  #stack_pull_int_x     ; value
+  #stack_pull_int_y     ; index
+  txa
+  sta \array,y
+.endm
+
+stelem16_at .macro array
+  #stack_pull_int16 zp_field_value_low   ; value
+  #stack_pull_int_a     ; index
+  asl
+  tay
+  lda zp_field_value_low
+  sta \array,y
+  lda zp_field_value_high
+  sta \array+1,y
+.endm
+
+; `X = new T[size]` / `X = { ... }` for such an array (size: 1-255 bytes).
+fixed_array_clear .macro array, size
+  lda #0
+  ldx #\size
+-
+  sta \array-1,x
+  dex
+  bne -
+.endm
+
+fixed_array_copy .macro array, values, size
+  ldx #\size
+-
+  lda \values-1,x
+  sta \array-1,x
+  dex
+  bne -
+.endm
+
+; Clears StaticArrays (objectTables.asm) at startup: that memory is not part
+; of the .prg. Nothing for a program without such arrays.
+clear_static_arrays .macro
+  .if StaticArraysSize > 0
+  lda #0
+  .if StaticArraysSize >= 256
+  tax
+-
+  .for page := 0, page < StaticArraysSize / 256, page += 1
+  sta StaticArrays + 256 * page,x
+  .next
+  inx
+  bne -
+  .endif
+  .if StaticArraysSize % 256 > 0
+  ldx #StaticArraysSize % 256
+-
+  sta StaticArrays + (StaticArraysSize / 256) * 256 - 1,x
+  dex
+  bne -
+  .endif
+  .endif
+.endm
+
 ; One spread of a collection expression: copies the array `src` into
 ; `dest` from element `start` on (stack: src, dest, start). See
 ; Array_CopyInto (object.asm) and Compiler/SpreadSupport.cs.

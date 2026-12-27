@@ -10,6 +10,9 @@ class ILTypeStaticFieldInitPass : ICompilerTypePass
         var fields = context.Type.GetFields(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Public);
         foreach (var field in fields.Where(f => !f.IsLiteral).OrderBy(f => f.FieldType.IsReferenceCounted() ? 0 : 1))
         {
+            // The label is the array itself (ILFixedStaticArrayPass).
+            if (context.CompilerContext.FixedArrayFields.Contains(field))
+                continue;
             // FullName, not Name -- must match OpLdsfld/OpStsfld's own
             // label computation (Operands/OperandBase.cs) and ILCodePass's
             // per-type file naming exactly; see ILCodePass.cs's comment for

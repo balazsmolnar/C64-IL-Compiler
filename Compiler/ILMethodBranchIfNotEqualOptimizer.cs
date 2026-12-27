@@ -14,24 +14,24 @@ namespace Compiler;
 // IL_0058: stloc.s 7
 // IL_005a: ldloc.s 7
 // IL_005c: brfalse.s IL_0060
-// All of it is one compare-and-branch on x, when the temporary stored is
+// All after the first load is one compare-and-branch, when the temporary stored is
 // the one loaded and nothing else reads it (the fusion drops its store).
 class ILMethodBranchIfNotEqualOptimizer : PeepholeOptimizerPass
 {
-    private static readonly Local X = new("x"), Temporary = new("temporary");
+    private static readonly Local Temporary = new("temporary");
     private static readonly Value Constant = new("constant"), Target = new("target");
 
     protected override IEnumerable<Rule> Rules => new[]
     {
-        new Rule("branch unless a local equals a constant")
+        new Rule("branch unless a value equals a constant")
             .Match(
-                Ldloc(X),
                 Const(Constant),
                 Op(ILOpCode.Ceq),
                 AnyStloc(Temporary),
                 AnyLdloc(Temporary),
                 Op(ILOpCode.Brfalse, ILOpCode.Brfalse_s).Param(Target))
             .When(m => m.LoadCount(Temporary) == 1)
-            .Emit(m => new OpBranchIfNotEqual(m[X], m.Int(Constant), (string)m[Target])),
+            .Emit(m => new Replacement(new OpBranchConst("#branch_not_equal_const"))
+                .WithParameter(m[Constant] + ", " + m[Target])),
     };
 }

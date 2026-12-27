@@ -192,7 +192,7 @@ static class TopOfStackInA
     {
         "lda", "txa", "tya", "pla", "and", "ora", "eor", "adc", "sbc", "rol",
         // (each ends with one of those)
-        "bool_after_cmp_equal", "bool_after_cmp_less", "bool_after_cmp_greater", "bool_after_cmp_greater_unsigned", "bool_after_sbc_less", "bool_if_zero",
+        "bool_after_cmp_equal", "bool_a_less_const", "bool_after_cmp_greater_unsigned", "bool_after_sbc_less", "bool_if_zero",
     };
 
     internal struct Statement

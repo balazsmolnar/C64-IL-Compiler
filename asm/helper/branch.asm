@@ -81,17 +81,17 @@ branch_not_equal_const .macro value, label
     bne \label
 .endm
 
-branch_less8 .macro label 
+branch_less8 .macro label
     #stack_pull_int zp_param0_low
     #stack_pull_int_a
-    cmp zp_param0_low
-    bmi \label
+    sec                         ; a - b
+    sbc zp_param0_low
+    #branch_after_sbc_less \label
 .endm
 
-branch_less_const .macro value, label 
+branch_less_const .macro value, label
     #stack_pull_int_a
-    cmp #\value.
-    bmi \label
+    #branch_a_less_const \value, \label
 .endm
 
 branch_less_unsigned8 .macro label 
@@ -210,19 +210,21 @@ branch_less_unsigned_const .macro value, label
     bcc \label
 .endm
 
-branch_less_equal8 .macro label 
+branch_less_equal8 .macro label
     #stack_pull_int zp_param0_low
     #stack_pull_int_a
-    cmp zp_param0_low
-    bmi \label
-    beq \label
+    clc                         ; a - b - 1: negative for a <= b
+    sbc zp_param0_low
+    #branch_after_sbc_less \label
 .endm
 
-branch_less_equal_const .macro value, label 
+branch_less_equal_const .macro value, label
     #stack_pull_int_a
-    cmp #\value
-    bmi \label
-    beq \label
+  .if (\value & $ff) == $7f     ; (everything is <= 127)
+    jmp \label
+  .else
+    #branch_a_less_const \value + 1, \label
+  .endif
 .endm
 
 branch_less_equal_unsigned8 .macro label 
@@ -332,31 +334,29 @@ branch_greater_unsigned_const .macro value, label
 branch_greater8 .macro label
     #stack_pull_int zp_param0_low
     #stack_pull_int_a
-    cmp zp_param0_low
-    beq +
-    bpl \label
-+
+    clc                         ; a - b - 1: negative for a <= b
+    sbc zp_param0_low
+    #branch_after_sbc_greater_equal \label
 .endm
 
-branch_greater_const .macro value, label 
+branch_greater_const .macro value, label
     #stack_pull_int_a
-    cmp #\value
-    beq +
-    bpl \label
-+
+  .if (\value & $ff) != $7f     ; (nothing is > 127)
+    #branch_a_greater_equal_const \value + 1, \label
+  .endif
 .endm
 
 branch_greater_equal8 .macro label
     #stack_pull_int zp_param0_low
     #stack_pull_int_a
-    cmp zp_param0_low
-    bpl \label
+    sec                         ; a - b
+    sbc zp_param0_low
+    #branch_after_sbc_greater_equal \label
 .endm
 
-branch_greater_equal_const .macro value, label 
+branch_greater_equal_const .macro value, label
     #stack_pull_int_a
-    cmp #\value
-    bpl \label
+    #branch_a_greater_equal_const \value, \label
 .endm
 
 ; A 16-bit value against a constant (ILMethodBranchConstOptimizer: `ldc;
@@ -699,13 +699,47 @@ branch_after_cmp_greater_unsigned .macro label
 +
 .endm
 
-branch_after_cmp_greater .macro label
-    beq +
-    bpl \label
-+
+; A (signed) against a constant. The sign of A - c is wrong when the two are
+; more than 127 apart, so both get their sign bit flipped, which orders them
+; as unsigned numbers. Against 0 the sign of A itself decides.
+branch_a_less_const .macro value, label
+  .if ((\value) & $ff) == 0
+    cmp #0
+    bmi \label
+  .else
+    eor #$80
+    cmp #((\value) & $ff) ^ $80
+    bcc \label
+  .endif
 .endm
 
-; After a 16-bit cmp/sbc: the sign of the true (signed) difference.
+branch_a_greater_equal_const .macro value, label
+  .if ((\value) & $ff) == 0
+    cmp #0
+    bpl \label
+  .else
+    eor #$80
+    cmp #((\value) & $ff) ^ $80
+    bcs \label
+  .endif
+.endm
+
+; The same as a value: 1 in A when it is less.
+bool_a_less_const .macro value
+  .if ((\value) & $ff) == 0
+    asl a
+    lda #0
+    rol a
+  .else
+    eor #$80
+    cmp #((\value) & $ff) ^ $80
+    lda #0
+    rol a
+    eor #1
+  .endif
+.endm
+
+; After an sbc (8-bit) or cmp/sbc (16-bit): the sign of the true (signed) difference.
 branch_after_sbc_less .macro label
     bvc +
     eor #$80
@@ -725,19 +759,6 @@ bool_after_cmp_equal .macro
 +   txa
 .endm
 
-bool_after_cmp_less .macro
-    bpl +
-    inx
-+   txa
-.endm
-
-bool_after_cmp_greater .macro
-    bmi +
-    beq +
-    inx
-+   txa
-.endm
-
 bool_after_cmp_greater_unsigned .macro
     bcc +
     beq +
@@ -745,7 +766,7 @@ bool_after_cmp_greater_unsigned .macro
 +   txa
 .endm
 
-; After a 16-bit cmp/sbc: 1 when the signed difference is negative.
+; After an sbc (8-bit) or cmp/sbc (16-bit): 1 when the signed difference is negative.
 bool_after_sbc_less .macro
     bvc +
     eor #$80

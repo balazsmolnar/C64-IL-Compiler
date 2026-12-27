@@ -13,25 +13,26 @@ namespace Compiler;
 // IL_0037: stloc.1
 // IL_0038: ldloc.1
 // IL_0039: brtrue.s IL_0021
-// All of it is one compare-and-branch on the local, when the temporary
+// All after the first load is one compare-and-branch, when the temporary
 // stored is the one loaded and nothing else reads it (the fusion drops its
 // store; "bool c = x < 10; if (!c) ...; return c ? ..." keeps it).
 class ILMethodBranchIfLessOptimizer : PeepholeOptimizerPass
 {
-    private static readonly Local X = new("x"), Temporary = new("temporary");
+    private static readonly Local Temporary = new("temporary");
+    private static readonly Line Compare = new("compare");
     private static readonly Value Constant = new("constant"), Target = new("target");
 
     protected override IEnumerable<Rule> Rules => new[]
     {
-        new Rule("branch if a local is less than a constant")
+        new Rule("branch if a value is less than a constant")
             .Match(
-                Ldloc(X),
                 Const(Constant),
-                Op(ILOpCode.Clt, ILOpCode.Clt_un),
-                Stloc(Temporary),
-                Ldloc(Temporary),
+                Op(ILOpCode.Clt, ILOpCode.Clt_un).As(Compare),
+                AnyStloc(Temporary),
+                AnyLdloc(Temporary),
                 Op(ILOpCode.Brtrue, ILOpCode.Brtrue_s).Param(Target))
             .When(m => m.LoadCount(Temporary) == 1)
-            .Emit(m => new OpBranchIfVarLess(m[X], m.Int(Constant), (string)m[Target])),
+            .Emit(m => new Replacement(new OpBranchConst(m[Compare].OpCode == ILOpCode.Clt ? "#branch_less_const" : "#branch_less_unsigned_const"))
+                .WithParameter(m[Constant] + ", " + m[Target])),
     };
 }

@@ -28,9 +28,9 @@ namespace Compiler;
 //     one cut to 8 bits by it (conv_16_8) loses its high byte early;
 //   - conv_16_8 / conv_8_16 of a simple operand is a simple operand.
 //
-// Nothing is moved across a branch target. Signed 8-bit comparisons keep the
-// N flag of `cmp` as their (only) criterion, as their macros do, and are not
-// turned round. YRegisterTracker has already run: a "_ky" macro relies on
+// Nothing is moved across a branch target. A signed 8-bit comparison
+// takes the overflow of the subtraction into account (V, which only sbc
+// sets), or flips both sign bits when one side is a constant. YRegisterTracker has already run: a "_ky" macro relies on
 // Y = stackPointer, so whenever a push that loaded it is replaced, the
 // replacement loads it too.
 //
@@ -331,8 +331,6 @@ static class DirectOperands
         else if (b == null)
         {
             // Back over the statements that compute the right operand.
-            if (relation is not (null or "eq" or "ne") && signed && bytes == 1)
-                return false;
             int need = bytes, k = n;
             while (need > 0)
             {
@@ -416,9 +414,15 @@ static class DirectOperands
             if (reversed)
                 relation = Mirror(relation);
             pushes = label == null ? 1 : 0;
+            // A constant on the right is the cheaper way round.
+            if (bytes == 1 && signed && relation is not ("eq" or "ne") && x?.Constant != null && m.Constant == null)
+            {
+                (x, m) = (m, x);
+                relation = Mirror(relation);
+            }
             // x <= c is x < c + 1, x > c is x >= c + 1.
-            long top = bytes == 1 ? 0xFF : signed ? 0x7FFF : 0xFFFF;
-            if (relation is ("le" or "gt") && m.Constant is long c && c != top && (bytes == 2 || !signed))
+            long top = bytes == 1 ? (signed ? 0x7F : 0xFF) : signed ? 0x7FFF : 0xFFFF;
+            if (relation is ("le" or "gt") && m.Constant is long c && c != top)
             {
                 c = (c + 1) & (bytes == 1 ? 0xFF : 0xFFFF);
                 m = new Operand { Lo = $"#<({c})", Hi = bytes == 2 ? $"#>({c})" : null, Constant = c };
@@ -433,24 +437,45 @@ static class DirectOperands
             if (bytes == 1)
             {
                 Begin();
-                if (label != null)
+                if (signed && relation is not ("eq" or "ne"))
+                {
+                    if (relation is "lt" or "ge" && m.Constant is long k)
+                    {
+                        if (label != null)
+                            Emit($"#branch_a_{(relation == "lt" ? "less" : "greater_equal")}_const {k}, {label}");
+                        else
+                            Emit($"#bool_a_less_const {k}");
+                    }
+                    else
+                    {
+                        // x - m, or x - m - 1, which is negative for x <= m.
+                        Emit(relation is "lt" or "ge" ? "sec" : "clc", $"sbc {m.Lo}");
+                        if (label != null)
+                            Emit($"#branch_after_sbc_{(relation is "lt" or "le" ? "less" : "greater_equal")} {label}");
+                        else
+                            Emit("#bool_after_sbc_less");
+                    }
+                    if (label == null)
+                    {
+                        if (relation is "ge" or "gt")
+                            Emit("eor #1");
+                        Emit("pha");
+                    }
+                }
+                else if (label != null)
                 {
                     Emit($"cmp {m.Lo}");
-                    Emit((relation, signed) switch
+                    Emit(relation switch
                     {
-                        ("eq", _) => new[] { $"beq {label}" },
-                        ("ne", _) => new[] { $"bne {label}" },
-                        ("lt", false) => new[] { $"bcc {label}" },
-                        ("ge", false) => new[] { $"bcs {label}" },
-                        ("le", false) => new[] { $"bcc {label}", $"beq {label}" },
-                        ("gt", false) => new[] { $"#branch_after_cmp_greater_unsigned {label}" },
-                        ("lt", true) => new[] { $"bmi {label}" },
-                        ("ge", true) => new[] { $"bpl {label}" },
-                        ("le", true) => new[] { $"bmi {label}", $"beq {label}" },
-                        _ => new[] { $"#branch_after_cmp_greater {label}" },
+                        "eq" => new[] { $"beq {label}" },
+                        "ne" => new[] { $"bne {label}" },
+                        "lt" => new[] { $"bcc {label}" },
+                        "ge" => new[] { $"bcs {label}" },
+                        "le" => new[] { $"bcc {label}", $"beq {label}" },
+                        _ => new[] { $"#branch_after_cmp_greater_unsigned {label}" },
                     });
                 }
-                else if (!signed && relation is ("lt" or "ge"))
+                else if (relation is "lt" or "ge")
                 {
                     // C = x >= m
                     Emit($"cmp {m.Lo}", "lda #0", "rol a");
@@ -461,12 +486,7 @@ static class DirectOperands
                 else
                 {
                     Emit("ldx #0", $"cmp {m.Lo}");
-                    Emit(relation switch
-                    {
-                        "eq" => "#bool_after_cmp_equal",
-                        "lt" => "#bool_after_cmp_less",
-                        _ => signed ? "#bool_after_cmp_greater" : "#bool_after_cmp_greater_unsigned",
-                    }, "pha");
+                    Emit(relation == "eq" ? "#bool_after_cmp_equal" : "#bool_after_cmp_greater_unsigned", "pha");
                 }
                 return code;
             }

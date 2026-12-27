@@ -398,17 +398,3 @@ incfld_at .macro relpos, pos
   sta (tmpPointer),y
 
 .endm
-
-branch_if_var_less .macro rel_pos, value, label
-    #ls_ldy1 \rel_pos
-    #ls_op lda, \rel_pos, 0
-    cmp #\value
-    bmi \label
-.endm
-
-branch_if_not_equal .macro rel_pos, value, label 
-    #ls_ldy1 \rel_pos
-    #ls_op lda, \rel_pos, 0
-    cmp #\value
-    bne \label
-.endm

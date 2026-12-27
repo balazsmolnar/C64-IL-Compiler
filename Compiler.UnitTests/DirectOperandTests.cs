@@ -129,6 +129,8 @@ static class Program
         {
             ("uint", 200, 100), ("uint", 7, 7), ("uint", 3, 255), ("uint", 255, 0), ("uint", 0, 1),
             ("int", 20, -30), ("int", -5, -5), ("int", -1, 6),
+            // More than 127 apart: the 8-bit difference overflows.
+            ("int", 100, -100), ("int", -100, 100), ("int", -128, 127), ("int", 127, -128), ("int", 127, 127), ("int", -128, 0), ("int", 0, 127), ("int", 3, -127), ("int", -1, 0),
             ("ulong", 1000, 300), ("ulong", 258, 513), ("ulong", 40000, 40000), ("ulong", 0, 65535), ("ulong", 65535, 255), ("ulong", 256, 255),
             ("long", -1000, 300), ("long", 30000, -30000), ("long", -2, -2), ("long", 5, 32767), ("long", -32768, 1),
         };
@@ -186,5 +188,101 @@ static class Program
             TopLevelStatementsTests.Run(emulator);
             Assert.That(Enumerable.Range(0, expected.Length).Select(i => (int)emulator.GetMemory(0x0340 + i)), Is.EqualTo(expected));
         }
+    }
+
+    // A byte is 0 to 255 although IL compares it as a signed int.
+    [Test]
+    public void Bytes_Compare_As_Unsigned()
+    {
+        var values = new[] { 0, 10, 100, 127, 128, 150, 200, 255 };
+        var body = new StringBuilder();
+        var expected = new List<int>();
+        void Add(string condition, bool result)
+        {
+            body.AppendLine($"        if ({condition}) Put(1); else Put(0); f = {condition}; Put(f ? 1u : 0u);");
+            expected.Add(result ? 1 : 0);
+            expected.Add(result ? 1 : 0);
+        }
+        var calls = new StringBuilder();
+        var methods = new StringBuilder();
+        foreach (int a in new[] { 0, 10, 150, 255 })
+        {
+            body.Clear();
+            foreach (int b in values)
+                foreach (var op in Comparisons)
+                {
+                    Add($"a {op} {b}", Compare(op, a, b));
+                    Add($"{b} {op} t_[{System.Array.IndexOf(new[] { 0, 10, 150, 255 }, a)}]", Compare(op, b, a));
+                    if (b is 10 or 200)
+                        Add($"a {op} b{b}", Compare(op, a, b));
+                }
+            Add("(a >> 1) + 100 > 120", (a >> 1) + 100 > 120);
+            Add("a - 20 < 0", a - 20 < 0 || a - 20 > 127);  // (an 8-bit int: 150 - 20 and up is negative)
+            methods.AppendLine($"    static void T{a}(byte a) {{ bool f; byte b10 = t_[1]; byte b200 = (byte)(b10 * 20);\n{body}    }}");
+            calls.AppendLine($"        T{a}(t_[{System.Array.IndexOf(new[] { 0, 10, 150, 255 }, a)}]);");
+        }
+        var source = $@"using C64Lib;
+static class Program
+{{
+    static ulong out_; static byte[] t_ = {{ 0, 10, 150, 255 }};
+    static void Put(uint v) {{ C64.FillMemory(0x0400UL + out_, v, 1); out_ = out_ + 1; }}
+{methods}
+    static void Main()
+    {{
+        out_ = 0;
+{calls}
+    }}
+}}
+";
+        foreach (var noStaticFrames in new[] { false, true })
+        {
+            var emulator = TopLevelStatementsTests.AssembleAndLoad(source, noStaticFrames);
+            TopLevelStatementsTests.Run(emulator);
+            var wrong = Enumerable.Range(0, expected.Count).Where(i => emulator.GetMemory(0x0400 + i) != expected[i]).ToList();
+            Assert.That(wrong, Is.Empty);
+        }
+    }
+
+    // Debug-build conditions, which ILMethodBranchIfLessOptimizer and
+    // ILMethodBranchIfNotEqualOptimizer make one compare-and-branch.
+    [Test]
+    public void Debug_Build_Loops_And_Conditions()
+    {
+        var source = @"using C64Lib;
+static class Program
+{
+    static void Main()
+    {
+        uint n = 0;
+        for (uint i = 0; i < 200; i++) n++;
+        C64.FillMemory(0x0400UL, n, 1);
+        n = 0;
+        for (int i = -100; i < 100; i++) n++;
+        C64.FillMemory(0x0401UL, n, 1);
+        uint five = n - 195;
+        n = 1;
+        if (five == 5) n += 2;
+        if (five == 6) n += 4;
+        C64.FillMemory(0x0402UL, n, 1);
+    }
+}
+";
+        DiagnosticsTests.optimization = Microsoft.CodeAnalysis.OptimizationLevel.Debug;
+        try
+        {
+          foreach (var noStaticFrames in new[] { false, true })
+          {
+            var emulator = TopLevelStatementsTests.AssembleAndLoad(source, noStaticFrames);
+            TopLevelStatementsTests.Run(emulator);
+            Assert.That(new[] { (int)emulator.GetMemory(0x0400), emulator.GetMemory(0x0401), emulator.GetMemory(0x0402) }, Is.EqualTo(new[] { 200, 200, 3 }));
+          }
+        }
+        finally
+        {
+            DiagnosticsTests.optimization = Microsoft.CodeAnalysis.OptimizationLevel.Release;
+        }
+        var asm = string.Concat(System.IO.Directory.GetFiles(DiagnosticsTests.lastOutDir, "*.asm").Select(System.IO.File.ReadAllText));
+        foreach (var macro in new[] { "#branch_less_unsigned_const 200", "#branch_less_const 100", "#branch_not_equal_const 5" })
+            Assert.That(asm, Does.Contain(macro), "the optimizers ran");
     }
 }

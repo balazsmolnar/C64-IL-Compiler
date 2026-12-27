@@ -84,7 +84,7 @@ class OpInlineEpilogue : OpBase
     // next line in the merged Lines list (another of the callee's own
     // instructions, if this wasn't its last Ret, or the continuation
     // marker) is NOT where control goes next -- the jmp target (found by
-    // label, same technique OpBranchIfNotEqual/OpBranchIfVarLess already use
+    // label, same technique OpJump already uses
     // for their own jump target) is. When there IS no jmp (the fallthrough
     // case), control genuinely does fall through to the textually next
     // line, so the inherited default (OpBase's -- link to nextOperation) is

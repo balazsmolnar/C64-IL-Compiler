@@ -155,6 +155,7 @@ class Program
                         new ILMethodDebugLabelPass(),
                         new ILMethodNextInstructionPass(),
                         new ILMethodBuildEvaluationStackPass(),
+                        new ILMethodByteComparisonPass(),
                         // Spilled object-initializer temporaries back to the
                         // dup form (needs the stack depths just built).
                         new ILInitializerTempPass(),

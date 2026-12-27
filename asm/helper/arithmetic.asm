@@ -629,16 +629,13 @@ l1
         #stack_push_int_x
 .endm
 
-compareLess8 .macro 
+compareLess8 .macro
         #stack_pull_int zp_param2_low
         #stack_pull_int_a
-
-        ldx #0
-        cmp zp_param2_low
-        bpl +
-        inx
-+        txa
-         #stack_push_tos
+        sec
+        sbc zp_param2_low
+        #bool_after_sbc_less
+        #stack_push_tos
 .endm
 
 compareLess_unsigned8 .macro 
@@ -653,28 +650,24 @@ compareLess_unsigned8 .macro
          #stack_push_tos
 .endm
 
-compareGreater8 .macro 
+compareGreater8 .macro
         #stack_pull_int zp_param2_low
         #stack_pull_int_a
-
-        ldx #0
-        cmp zp_param2_low
-        bmi +
-        beq +
-        inx
-+       txa
+        clc                 ; a - b - 1: negative for a <= b
+        sbc zp_param2_low
+        #bool_after_sbc_less
+        eor #1
         #stack_push_tos
 .endm
 
 compareGreater_const8 .macro value
         #stack_pull_int_a
-
-        ldx #0
-        cmp #\value
-        bmi +
-        beq +
-        inx
-+       txa
+  .if ((\value) & $ff) == $7f   ; (nothing is > 127)
+        lda #0
+  .else
+        #bool_a_less_const \value + 1
+        eor #1
+  .endif
         #stack_push_tos
 .endm
 
@@ -705,12 +698,7 @@ compareGreater_unsigned_const8 .macro value
 
 compareLess_const8 .macro value
         #stack_pull_int_a
-
-        ldx #0
-        cmp #\value
-        bpl +
-        inx
-+       txa
+        #bool_a_less_const \value
         #stack_push_tos
 .endm
 

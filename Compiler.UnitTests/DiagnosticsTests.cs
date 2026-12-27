@@ -22,6 +22,9 @@ public class DiagnosticsTests
     // The asm folder of the last CompileProgram call.
     internal static string lastOutDir;
 
+    // How the C# compiler builds the snippets (set it back after a change).
+    internal static OptimizationLevel optimization = OptimizationLevel.Release;
+
     // Compiles `source` (which may use C64Lib) and runs the C64 compiler on it.
     // Returns the exit code and everything the compiler printed.
     // Extra arguments go to the compiler (e.g. --no-static-frames).
@@ -40,7 +43,7 @@ public class DiagnosticsTests
             .ToList();
         var tree = CSharpSyntaxTree.ParseText(source, path: Path.Combine(dir, "snippet.cs"), encoding: System.Text.Encoding.UTF8);
         var compilation = CSharpCompilation.Create(name, new[] { tree }, references,
-            new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Release, allowUnsafe: false));
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: optimization, allowUnsafe: false));
 
         using (var dllStream = File.Create(dll))
         using (var pdbStream = File.Create(pdb))

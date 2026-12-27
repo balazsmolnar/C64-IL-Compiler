@@ -441,55 +441,87 @@ sar_shift_const8 .macro shift
 .endm
 
 sar_shift_const16 .macro shift
-    #stack_pull_int zp_param1_low
-    #stack_pull_int zp_param1_high
-    lda zp_param1_high
     .if \shift >= 8
     ; The high byte, shifted n - 8 more, is the low byte; the high byte is
     ; the sign: asl moves it into C, and 0 + $ff + C is 0 for a negative
     ; value, $ff otherwise, inverted by the eor.
+    #stack_pull_int_a
+    #stack_pull_int_a
     .rept \shift - 8
         cmp #$80
         ror
     .next
-    sta zp_param1_low
-    lda zp_param1_high
+    tax
     asl
     lda #0
     adc #$ff
     eor #$ff
+    pha
+    txa
+    #stack_push_tos
+    .elsif \shift >= 5
+    ; x >> n is x << (8 - n) without its low byte: one left shift moves the
+    ; sign into C (made the third byte as above), 7 - n more shift all three.
+    #stack_pull_int zp_param1_low
+    #stack_pull_int_a
+    asl zp_param1_low
+    rol
+    sta zp_param1_high
+    lda #0
+    adc #$ff
+    eor #$ff
+    .rept 7 - \shift
+        asl zp_param1_low
+        rol zp_param1_high
+        rol
+    .next
+    #stack_push_int_a
+    #stack_push_var zp_param1_high
     .else
+    #stack_pull_int zp_param1_low
+    #stack_pull_int_a
     .rept \shift
         cmp #$80
         ror
         ror zp_param1_low
     .next
-    .endif
     #stack_push_int_a
     #stack_push_var zp_param1_low
+    .endif
 .endm
 
 div_shift_const16 .macro shift
-    #stack_pull_int zp_param1_low
-    #stack_pull_int zp_param1_high
     .if \shift >= 8
     ; x / 2^(8+n): the high byte, shifted n more, and a zero high byte.
-    lda zp_param1_high
+    #stack_pull_int_a
+    #stack_pull_int_a
     .rept \shift - 8
         lsr
     .next
-    sta zp_param1_low
+    tax
     lda #0
-    #stack_push_int_a
-    #stack_push_var zp_param1_low
-    .elsif \shift > 0
+    pha
+    txa
+    #stack_push_tos
+    .elsif \shift == 7
+    ; x << 1 without its low byte.
+    #stack_pull_int_a
+    asl
+    #stack_pull_int_a
+    rol
+    tax
+    lda #0
+    rol
+    pha
+    txa
+    #stack_push_tos
+    .else
+    #stack_pull_int zp_param1_low
+    #stack_pull_int_a
     .rept \shift
-        lsr zp_param1_high
+        lsr
         ror zp_param1_low
     .next
-    .endif
-    .if \shift < 8
-    lda zp_param1_high
     #stack_push_int_a
     #stack_push_var zp_param1_low
     .endif

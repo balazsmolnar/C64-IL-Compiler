@@ -277,6 +277,11 @@ static class DirectOperands
             return true;
         }
 
+        if (node.Name is "stfld8" or "stfld16")
+            return StoreField(nodes, n, node.Name == "stfld8" ? 1 : 2);
+        if (node.Name.EndsWith("8_tail") && node.Name[..^6] is "add" or "sub" or "and" or "or" or "xor")
+            return FusedOperation(nodes, ref n, node.Name[..^6]);
+
         // Which operation, on operands of how many bytes?
         string op = null, relation = null, label = null;
         bool signed = true;
@@ -557,6 +562,12 @@ static class DirectOperands
 
         if (bytes == 1)
         {
+            if (x != null && !reversed && op is "add" or "sub" && Step(nodes, ref n, x.Lo, op, m.Constant) is string step)
+            {
+                pushes = 0;
+                Emit(step.Split('\n'));
+                return code;
+            }
             pushes = 1;
             Begin();
             Low();
@@ -611,6 +622,118 @@ static class DirectOperands
             Emit("eor #$ff");
         Emit($"{use} {m.Hi}", "pha", "txa", "pha");
         return code;
+    }
+
+    // `x = x + 1` for a byte at a fixed address: inc x (and inc / dec twice
+    // for 2, as fast and shorter). Null when that is not what is stored next.
+    private static string Step(List<Node> nodes, ref int n, string variable, string op, long? constant)
+    {
+        if (constant is not long c || variable.Contains(',') || variable.Contains('(') && !variable.StartsWith("sf(") || variable.StartsWith("#"))
+            return null;
+        int by = (int)((op == "add" ? c : 256 - c) & 0xFF);
+        if (by is not (1 or 2 or 254 or 255))
+            return null;
+        var next = n + 1 < nodes.Count && !nodes[n + 1].Barrier ? nodes[n + 1] : null;
+        var destination = next?.Name switch
+        {
+            "locals_pull_value8" when !next.Args.Contains(',') || next.Args.Split(',')[1].Trim() == "0" => Local(next.Args.Split(',')[0], false, false),
+            "zp_pull_value8" or "stack_pull_int8" or "stack_pull_int" => new Operand { Lo = next.Args },
+            _ => null,
+        };
+        if (destination == null || destination.Dynamic || destination.Lo != variable)
+            return null;
+        TakeNext(nodes, ref n);
+        var one = $"{(by < 128 ? "inc" : "dec")} {variable}";
+        return by is 1 or 255 ? one : one + "\n" + one;
+    }
+
+    // An operation OpFusedIntBinOp put together: the right operand copied to
+    // zp_param1_low, the left one loaded into A (its address may need X, Y
+    // and an object look-up), then the operation. The right operand is used
+    // where it is.
+    private static bool FusedOperation(List<Node> nodes, ref int n, string op)
+    {
+        int k = n - 1;
+        for (; k >= 0 && !nodes[k + 1].Barrier; k--)
+        {
+            var name = nodes[k].Name;
+            if (nodes[k].Code != null || name is "copy_int8_const" or "locals_copy_value8" or "locals_copy_value8_ky")
+                break;
+            if (name is not ("lda" or "ldx" or "ldy") && !(name == "jsr" && nodes[k].Args == "resolveObjPtr"))
+                return false;
+        }
+        if (k < 0 || k >= n - 1 || nodes[k + 1].Barrier || nodes[k].Code != null)
+            return false;
+        var parts = nodes[k].Args.Split(',').Select(p => p.Trim()).ToArray();
+        if (parts.Length != 2 || parts[1] != "zp_param1_low")
+            return false;
+        var right = nodes[k].Name == "copy_int8_const"
+            ? new Operand { Lo = $"#<({parts[0]})", Constant = Number(parts[0]) is long c ? c & 0xFF : null }
+            : Local(parts[0], false, false);
+        if (right == null)
+            return false;
+
+        // The copy left Y = stackPointer, which the load behind it (and the
+        // operand itself, when nothing else is loaded into Y) counts on.
+        nodes[k].Code = right.Dynamic && nodes[k].Name != "locals_copy_value8_ky" ? new List<string>(right.Setup) : new List<string>();
+        if (!nodes.Skip(k + 1).Take(n - k - 1).Any(x => x.Name == "ldy"))
+            right.Setup.Clear();
+        nodes[k].Name = "";
+        var node = nodes[n];
+        for (int j = k; j < n; j++)
+            nodes[j].Pure = (0, 0);
+        if (op is "add" or "sub" && n - k == 2 && nodes[n - 1].Name == "lda" && Step(nodes, ref n, nodes[n - 1].Args, op, right.Constant) is string step)
+        {
+            nodes[n - 1].Code = new List<string>();
+            nodes[n - 1].Name = "";
+            node.Code = step.Split('\n').ToList();
+            node.Name = "";
+            node.Pure = null;
+            return true;
+        }
+        var (start, use) = op switch { "add" => ("clc", "adc"), "sub" => ("sec", "sbc"), "and" => (null, "and"), "or" => (null, "ora"), _ => (null, "eor") };
+        node.Code = new List<string>(right.Setup);
+        if (start != null)
+            node.Code.Add(start);
+        node.Code.Add($"{use} {right.Lo}");
+        node.Code.Add("pha");
+        node.Name = "";
+        node.Pure = (0, 1);
+        return true;
+    }
+
+    // object.field = value, the object in a variable: its handle is not
+    // pushed ahead of the value but loaded for the store.
+    private static bool StoreField(List<Node> nodes, int n, int bytes)
+    {
+        int need = bytes, k = n;
+        while (need > 0)
+        {
+            k--;
+            if (k < 0 || nodes[k].Barrier || nodes[k].Pure is not (int pop, int push) || push > need)
+                return false;
+            need += pop - push;
+        }
+        var handle = Take(nodes, k - 1, 1, out var start);
+        if (handle == null || handle.Late || handle.Dynamic || handle.Constant != null || handle.Before.Count > 0 || handle.Lo.StartsWith("#"))
+            return false;
+        var node = nodes[n];
+        var pos = node.Args;
+        node.Code = new List<string>(Pull) { "sta zp_field_value_low" };
+        if (bytes == 2)
+            node.Code.AddRange(new[] { "pla", "sta zp_field_value_high" });
+        node.Code.AddRange(new[] { $"ldx {handle.Lo}", "jsr resolveObjPtr", $"ldy #{pos}", "lda zp_field_value_low", "sta (tmpPointer),y" });
+        if (bytes == 2)
+            node.Code.AddRange(new[] { "lda zp_field_value_high", "iny", "sta (tmpPointer),y" });
+        node.Name = "";
+        for (int j = start; j < k; j++)
+        {
+            nodes[j].Code = new List<string>();
+            nodes[j].Name = "";
+            nodes[j].Simple = null;
+            nodes[j].Pure = null;
+        }
+        return true;
     }
 
     // Node n takes in the statement after it.

@@ -350,9 +350,9 @@ rem16 .macro
 
 ; ============================================================================
 ; Integer multiply (arithmetic.asm's mul8_tail/mul16_tail jsr here instead
-; of expanding their loop at every Mul). Both stop as soon as the remaining
-; multiplier bits are zero, so a small multiplier (a loop index, a depth,
-; a percentage) costs a few iterations instead of a fixed 8 or 16.
+; of expanding their loop at every Mul). Multiply8 stops as soon as the
+; remaining multiplier bits are zero, so a small multiplier (a loop index, a
+; depth, a percentage) costs a few iterations instead of a fixed 8.
 ; Touch only A, X and zp_param0..2 -- never Y, never tmpPointer (see
 ; ILMethodCachedFieldAccessPass's allowlist, which treats integer Mul as
 ; transparent). .proc: only assembled in a program that multiplies.
@@ -374,56 +374,78 @@ done
     rts
 .pend
 
-; zp_param0 = zp_param2 * zp_param1 (low 16 bits). zp_param1/zp_param2
-; are consumed. If only zp_param2 is below 256 the two are swapped, so the
-; narrow operand is the multiplier.
+; zp_param0 = zp_param2 * zp_param1 (low 16 bits, so signed or unsigned).
+; zp_param1/zp_param2 are consumed.
+;   low1 * low2 in full (8 steps, the product shifted in from the top),
+;   + 256 * (high1 * low2 + high2 * low1), of which only the low byte counts.
+; A high byte is nearly always 0 or, for a small negative number, $ff = -1:
+; nothing to do, or one subtraction. A zero operand returns at once.
 Multiply16 .proc
+    lda zp_param1_low
+    beq low1_zero
+check2
+    lda zp_param2_low
+    beq low2_zero
+multiply
+    lda zp_param1_low
+    lsr a
+    sta zp_param0_low           ; C = the multiplier's next bit
     lda #0
-    sta zp_param0_low
-    sta zp_param0_high
+    ldx #2
+steps
+    .rept 4
+    bcc +
+    clc
+    adc zp_param2_low
++   ror a
+    ror zp_param0_low
+    .next
+    dex
+    bne steps
+    ; A = high byte of low1 * low2
     ldx zp_param1_high
-    beq byte
+    beq high1_done
+    inx
+    bne high1_any
+    sec                         ; -1
+    sbc zp_param2_low
+high1_done
     ldx zp_param2_high
-    bne wide
-    ldx zp_param2_low           ; swap
-    lda zp_param1_low
-    sta zp_param2_low
-    stx zp_param1_low
-    lda zp_param1_high
-    sta zp_param2_high
-byte                            ; multiplier below 256
-    lda zp_param1_low
     beq done
--   lsr zp_param1_low
-    bcc +
-    clc
-    lda zp_param0_low
-    adc zp_param2_low
-    sta zp_param0_low
-    lda zp_param0_high
-    adc zp_param2_high
-    sta zp_param0_high
-+   asl zp_param2_low
-    rol zp_param2_high
-    lda zp_param1_low
-    bne -
+    inx
+    bne high2_any
+    sec                         ; -1
+    sbc zp_param1_low
 done
+    sta zp_param0_high
     rts
-wide
-    lda zp_param1_low
-    ora zp_param1_high
-    beq done
-    lsr zp_param1_high
-    ror zp_param1_low
+high1_any
+-   lsr zp_param1_high
     bcc +
     clc
-    lda zp_param0_low
     adc zp_param2_low
-    sta zp_param0_low
-    lda zp_param0_high
-    adc zp_param2_high
-    sta zp_param0_high
 +   asl zp_param2_low
-    rol zp_param2_high
-    jmp wide
+    ldx zp_param1_high
+    bne -
+    beq high1_done
+high2_any
+-   lsr zp_param2_high
+    bcc +
+    clc
+    adc zp_param1_low
++   asl zp_param1_low
+    ldx zp_param2_high
+    bne -
+    beq done
+low1_zero
+    lda zp_param1_high
+    bne check2
+    beq zero
+low2_zero
+    lda zp_param2_high
+    bne multiply
+zero                            ; A = 0
+    sta zp_param0_low
+    sta zp_param0_high
+    rts
 .pend

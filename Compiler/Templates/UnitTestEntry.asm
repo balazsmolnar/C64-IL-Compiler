@@ -63,7 +63,7 @@ Run_Test:
     lda #>Runtime_FloatError
     sta $0301
 
-    #clear_static_arrays
+    #clear_static_data
 
     ; Static constructors -- see ProgramEntry.asm's fuller rationale.
 {{STATIC_CTORS}}

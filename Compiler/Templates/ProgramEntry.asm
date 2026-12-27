@@ -221,7 +221,7 @@ sta $0300
 lda #>Runtime_FloatError
 sta $0301
 
-#clear_static_arrays
+#clear_static_data
 
 ; Static constructors -- nothing else ever calls a type's .cctor, so any
 ; static readonly field with a real initializer needs this to run once

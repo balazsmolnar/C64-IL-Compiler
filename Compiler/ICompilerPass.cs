@@ -176,6 +176,16 @@ class CompilerContext
     // array's own address (no handle, no field), and what Decode does to the
     // methods that use them.
     public bool FixedStaticArrays { get; set; } = true;
+    // Bytes handed out in StaticData (asm/helper/objectTables.asm): fixed
+    // static arrays, then static fields. RAM that startup clears.
+    public int StaticDataSize { get; private set; }
+    public string AllocateStaticData(int bytes)
+    {
+        var address = $"StaticData + {StaticDataSize}";
+        StaticDataSize += bytes;
+        return address;
+    }
+
     public HashSet<FieldInfo> FixedArrayFields { get; } = new();
     public Dictionary<MethodBase, ILFixedStaticArrayPass.Plan> FixedArrayPlans { get; } = new();
 

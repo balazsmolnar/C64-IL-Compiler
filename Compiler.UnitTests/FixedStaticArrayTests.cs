@@ -81,7 +81,7 @@ static class Program
         Put(n == ""AB"" ? 1u : 0u);
 ", 3, 1, 4, 1, 5, 0xE8, 3, 2, 0, 0x40, 0x9C, 7, 0, 1, 2, 5, 0x40, 0x9C, 9, 9, 8, 3, 1, 1);
         Assert.That(Fixed(asm), Is.EqualTo(5), asm);
-        Assert.That(asm, Does.Not.Contain("StaticArraysSize"));
+        Assert.That(asm, Does.Not.Match(@"field_[A-Z]\w* = StaticData").And.Not.Contain("#fixed_array_c"), "constant tables, used in place");
         Assert.That(asm, Does.Not.Contain("resolveObjPtr").And.Not.Contain("#newArr"), "no handle left");
     }
 
@@ -118,7 +118,7 @@ static class Program
         Put(a_[0]); Put(a_[249]); Put(b_[0]); Put(b_[199]); Put16(c_[0]); Put16(c_[126]); Put(d_[0]);
 ", 0, 0, 249, 200, 1, 1, 0, 1, 126, 77);
         Assert.That(Fixed(asm), Is.EqualTo(4), asm);
-        Assert.That(asm, Does.Contain("StaticArraysSize = 705"));
+        Assert.That(asm, Does.Contain("Program_field_d_ = StaticData + 704"));
     }
 
     [Test]

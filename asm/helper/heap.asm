@@ -385,24 +385,27 @@ fixed_array_copy .macro array, values, size
   bne -
 .endm
 
-; Clears StaticArrays (objectTables.asm) at startup: that memory is not part
-; of the .prg. Nothing for a program without such arrays.
-clear_static_arrays .macro
-  .if StaticArraysSize > 0
+; Clears StaticData (the static fields and fixed static arrays,
+; objectTables.asm) at startup: that memory is not part of the .prg, and a
+; program that is RUN a second time must not see its first run's values (a
+; reference field would hold a handle of the old heap). Nothing for a
+; program without either.
+clear_static_data .macro
+  .if StaticDataSize > 0
   lda #0
-  .if StaticArraysSize >= 256
+  .if StaticDataSize >= 256
   tax
 -
-  .for page := 0, page < StaticArraysSize / 256, page += 1
-  sta StaticArrays + 256 * page,x
+  .for page := 0, page < StaticDataSize / 256, page += 1
+  sta StaticData + 256 * page,x
   .next
   inx
   bne -
   .endif
-  .if StaticArraysSize % 256 > 0
-  ldx #StaticArraysSize % 256
+  .if StaticDataSize % 256 > 0
+  ldx #StaticDataSize % 256
 -
-  sta StaticArrays + (StaticArraysSize / 256) * 256 - 1,x
+  sta StaticData + (StaticDataSize / 256) * 256 - 1,x
   dex
   bne -
   .endif

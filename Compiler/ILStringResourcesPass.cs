@@ -4,6 +4,10 @@ class ILStringResourcesPass : ICompilerPass
 {
     public void Execute(CompilerContext context)
     {
+        // Every static field and fixed static array has its place by now.
+        if (context.StaticDataSize > 0)
+            context.GlobalOutputFile.WriteLine($"StaticDataSize = {context.StaticDataSize}");
+
         foreach (var stringResource in context.StringValues)
         {
             if (context.OptimizedStringValues.Contains(stringResource.Value))

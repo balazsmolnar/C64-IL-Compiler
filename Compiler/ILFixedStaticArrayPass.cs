@@ -30,9 +30,9 @@ namespace Compiler;
 // one is the same as setting the old one's bytes again:
 //   - a table assigned in one place and never written to is used right where
 //     its values already are in the program (no copy, no code at all);
-//   - any other array gets its bytes in StaticArrays (objectTables.asm), RAM
+//   - any other array gets its bytes in StaticData (objectTables.asm), RAM
 //     after the program that costs nothing in the .prg and is cleared once at
-//     startup (#clear_static_arrays). The assignment becomes a short loop
+//     startup (#clear_static_data). The assignment becomes a short loop
 //     that clears it or copies its initial values, and nothing at all for a
 //     zeroed array assigned once, in a static constructor.
 //
@@ -159,7 +159,7 @@ class ILFixedStaticArrayPass : ICompilerPass
     private void Place()
     {
         var output = _context.GlobalOutputFile;
-        int size = 0, inPlace = 0;
+        int inPlace = 0;
         var fixedArrays = new List<Candidate>();
         foreach (var c in _candidates.Values.OrderBy(c => c.Label, StringComparer.Ordinal))
         {
@@ -186,8 +186,7 @@ class ILFixedStaticArrayPass : ICompilerPass
             }
             else
             {
-                output.WriteLine($"{c.Label} = StaticArrays + {size}");
-                size += total;
+                output.WriteLine($"{c.Label} = {_context.AllocateStaticData(total)}");
                 foreach (var x in c.Creations)
                     PlanFor(x.Method).Creations[x.Start] = (x.End,
                         x.Bytes != null ? $"#fixed_array_copy {c.Label}, {_context.GetInitValueLabel(string.Join(',', x.Bytes))}, {total}"
@@ -203,13 +202,11 @@ class ILFixedStaticArrayPass : ICompilerPass
             foreach (var (m, at) in c.Lengths)
                 PlanFor(m).Lengths[at] = c.Creations[0].Length;
         }
-        if (size > 0)
-            output.WriteLine($"StaticArraysSize = {size}");
         var kept = _candidates.Values.Where(c => c.Rejected != null).OrderBy(c => c.Label, StringComparer.Ordinal).ToList();
         foreach (var c in kept)
             output.WriteLine($";   on the heap: {c.Label}: {c.Rejected}");
         if (_candidates.Count > 0)
-            Console.WriteLine($"Static arrays: {fixedArrays.Count} of {_candidates.Count} at a fixed address ({inPlace} constant tables in place, {size} bytes of RAM)"
+            Console.WriteLine($"Static arrays: {fixedArrays.Count} of {_candidates.Count} at a fixed address ({inPlace} constant tables in place, {_context.StaticDataSize} bytes of RAM)"
                 + (kept.Count > 0 ? "; on the heap: " + string.Join(", ", kept.Select(c => $"{c.Label} ({c.Rejected})")) : ""));
     }
 

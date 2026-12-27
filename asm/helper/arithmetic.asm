@@ -137,6 +137,33 @@ arith16_stack .macro sub, bkind, b
     #stack_push_tos
 .endm
 
+; A 16-bit variable (its two bytes at lo and hi) changed by a constant below
+; 256: the high byte only on a carry (Compiler/DirectOperands.cs).
+add16_small .macro lo, hi, value
+  .if (\value) == 1
+    inc \lo
+    bne +
+  .else
+    clc
+    lda \lo
+    adc #\value
+    sta \lo
+    bcc +
+  .endif
+    inc \hi
++
+.endm
+
+sub16_small .macro lo, hi, value
+    sec
+    lda \lo
+    sbc #\value
+    sta \lo
+    bcs +
+    dec \hi
++
+.endm
+
 add8_tail .macro
     clc
     adc zp_param1_low

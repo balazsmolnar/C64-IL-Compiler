@@ -137,10 +137,12 @@ class ILMethodEmitPass : ICompilerMethodPass
         }
 
         // A variable compared with a constant in place (ConstBranchFusion),
+        // operands used where they are instead of through the stack (DirectOperands),
         // then the pha/pla pairs between consecutive lines dropped (TopOfStackInA).
         if (context.TypeContext.CompilerContext.Optimize)
         {
             ConstBranchFusion.Apply(emitted);
+            DirectOperands.Apply(emitted);
             TopOfStackInA.Apply(emitted);
         }
 

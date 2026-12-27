@@ -251,9 +251,14 @@ branch_less_equal_unsigned16 .macro label
 
 branch_less_equal_unsigned_const .macro value, label 
     #stack_pull_int_a
+  .if (\value & $ff) == $ff
     cmp #\value
     bcc \label
     beq \label
+  .else
+    cmp #(\value & $ff) + 1     ; x <= c is x < c + 1
+    bcc \label
+  .endif
 .endm
 
 branch_greater_equal_unsigned8 .macro label 
@@ -261,7 +266,6 @@ branch_greater_equal_unsigned8 .macro label
     #stack_pull_int_a
     cmp zp_param0_low
     bcs \label
-    beq \label
 .endm
 
 branch_greater_equal_unsigned16 .macro label 
@@ -286,7 +290,6 @@ branch_greater_equal_unsigned_const .macro value, label
     #stack_pull_int_a
     cmp #\value
     bcs \label
-    beq \label
 .endm
 
 ; Strictly greater (here and in the _const / signed 8-bit forms below): the
@@ -320,10 +323,10 @@ branch_greater_unsigned16 .macro label
 
 branch_greater_unsigned_const .macro value, label
     #stack_pull_int_a
-    cmp #\value
-    beq +
+  .if (\value & $ff) != $ff     ; (nothing is greater than 255)
+    cmp #(\value & $ff) + 1     ; x > c is x >= c + 1
     bcs \label
-+
+  .endif
 .endm
 
 branch_greater8 .macro label
@@ -348,14 +351,12 @@ branch_greater_equal8 .macro label
     #stack_pull_int_a
     cmp zp_param0_low
     bpl \label
-    beq \label
 .endm
 
 branch_greater_equal_const .macro value, label 
     #stack_pull_int_a
     cmp #\value
     bpl \label
-    beq \label
 .endm
 
 ; A 16-bit value against a constant (ILMethodBranchConstOptimizer: `ldc;
@@ -684,4 +685,79 @@ switch .macro jump_table, count
     pha
     rts
 +
+.endm
+
+; ---------------------------------------------------------------------------
+; Ends of the comparisons Compiler/DirectOperands.cs builds from plain
+; instructions (the operands compared where they are).
+; ---------------------------------------------------------------------------
+
+; After `cmp`: strictly greater, C / N telling "or equal".
+branch_after_cmp_greater_unsigned .macro label
+    beq +
+    bcs \label
++
+.endm
+
+branch_after_cmp_greater .macro label
+    beq +
+    bpl \label
++
+.endm
+
+; After a 16-bit cmp/sbc: the sign of the true (signed) difference.
+branch_after_sbc_less .macro label
+    bvc +
+    eor #$80
++   bmi \label
+.endm
+
+branch_after_sbc_greater_equal .macro label
+    bvc +
+    eor #$80
++   bpl \label
+.endm
+
+; After `ldx #0 / cmp`: the comparison's result, 0 or 1, in A.
+bool_after_cmp_equal .macro
+    bne +
+    inx
++   txa
+.endm
+
+bool_after_cmp_less .macro
+    bpl +
+    inx
++   txa
+.endm
+
+bool_after_cmp_greater .macro
+    bmi +
+    beq +
+    inx
++   txa
+.endm
+
+bool_after_cmp_greater_unsigned .macro
+    bcc +
+    beq +
+    inx
++   txa
+.endm
+
+; After a 16-bit cmp/sbc: 1 when the signed difference is negative.
+bool_after_sbc_less .macro
+    bvc +
+    eor #$80
++   asl a
+    lda #0
+    rol a
+.endm
+
+; After an instruction that sets Z from A: 1 when A is 0.
+bool_if_zero .macro
+    cmp #1                      ; C clear only for 0
+    lda #0
+    rol a
+    eor #1
 .endm

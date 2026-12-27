@@ -190,7 +190,9 @@ static class TopOfStackInA
     // needs right in front of it for a flag-reading consumer.
     private static readonly HashSet<string> SetsFlagsFromA = new()
     {
-        "lda", "txa", "tya", "pla", "and", "ora", "eor", "adc", "sbc",
+        "lda", "txa", "tya", "pla", "and", "ora", "eor", "adc", "sbc", "rol",
+        // (each ends with one of those)
+        "bool_after_cmp_equal", "bool_after_cmp_less", "bool_after_cmp_greater", "bool_after_cmp_greater_unsigned", "bool_after_sbc_less", "bool_if_zero",
     };
 
     internal struct Statement

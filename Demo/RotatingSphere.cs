@@ -11,7 +11,7 @@ namespace Demo;
 //
 // Spinning about the axis never changes a ring's shape, only where its
 // points are on it, so every point's screen position at every one of the 48
-// spin steps is worked out once at start-up (Build), relative to the
+// spin steps is worked out once at start-up (Init), relative to the
 // globe's box (so moving it is one add per coordinate), and so is whether
 // each segment faces the viewer: a frame is table lookups and DrawLine
 // calls. A ring's 12 points are 4 steps apart, so the table index of point
@@ -46,11 +46,9 @@ static class RotatingSphere
     const long CosTilt = 58;        // 64 * cos 25 degrees
     const long SinTilt = 27;        // 64 * sin 25 degrees
 
-    // The tables below are built when the globe's turn starts and dropped
-    // when it ends (the demos' tables would not all fit in the heap at
-    // once; an array nothing refers to any more is freed).
+    // The tables below are built once, by Init.
     // 64 * sin(2 pi t / 48).
-    static int[] Sin;
+    static readonly int[] Sin = new int[Steps];
     // 64 * cos and 64 * sin of each ring's latitude, north to south.
     static readonly int[] RingCos = { 32, 55, 64, 55, 32 };
     static readonly int[] RingSin = { 55, 32, 0, -32, -55 };
@@ -58,13 +56,13 @@ static class RotatingSphere
     // Ring point (ring, step) at index ring * 48 + step: its position in the
     // globe's box (0..Size) and its depth (half of 64 * z, toward the
     // viewer positive).
-    static uint[] PointX;
-    static uint[] PointY;
-    static int[] PointZ;            // only while Build runs
+    static readonly uint[] PointX = new uint[Rings * Steps];
+    static readonly uint[] PointY = new uint[Rings * Steps];
+    static readonly int[] PointZ = new int[Rings * Steps];
     // Which segments from ring point (ring, step) face the viewer: to the
     // next point on its ring, down its meridian (to the next ring, or the
     // south pole from the last ring), and up to the north pole (first ring).
-    static uint[] Visible;
+    static readonly uint[] Visible = new uint[Rings * Steps];
     const uint RingBit = 1, DownBit = 2, NorthBit = 4;
     static uint northX_, northY_, southX_, southY_;
     static int northZ_, southZ_;
@@ -77,10 +75,9 @@ static class RotatingSphere
     static uint left_, top_, oldLeft_, oldTop_, olderLeft_, olderTop_;
 
     // Every time the globe comes on (right after SetScreenMode, which clears
-    // both buffers and shows buffer 0): its tables, its starting position.
+    // both buffers and shows buffer 0): its starting position.
     public static void Start()
     {
-        Build();
         centerX_ = 128;
         centerY_ = 100;
         velX_ = 3;
@@ -94,22 +91,9 @@ static class RotatingSphere
     static long Shift6(long value) => value >> 6;
     static long Shift7(long value) => (long)((ulong)(value + 32768) >> 7) - 256;
 
-    // When its turn ends.
-    public static void End()
+    // Once: the tables.
+    public static void Init()
     {
-        Sin = null;
-        PointX = null;
-        PointY = null;
-        Visible = null;
-    }
-
-    static void Build()
-    {
-        Sin = new int[Steps];
-        PointX = new uint[Rings * Steps];
-        PointY = new uint[Rings * Steps];
-        PointZ = new int[Rings * Steps];
-        Visible = new uint[Rings * Steps];
         // A quarter wave through the ROM, the rest mirrored.
         for (uint i = 0; i <= Steps / 4; i++)
         {
@@ -159,7 +143,6 @@ static class RotatingSphere
                 index++;
             }
         }
-        PointZ = null;
     }
 
     static uint lastX_, lastY_;

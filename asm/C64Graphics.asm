@@ -925,16 +925,19 @@ Graphics_HLine_Core:
     jsr Graphics_ComputePixelPointer
     jmp Graphics_SpanRow
 
+.if Flag_Screen_DrawRectangle
 ; Same inputs as Graphics_RectOutline_Core. Every row of a filled rectangle
 ; is the SAME span (same x0/x1, same masks, same fill) at a different
 ; scanline, so the span is set up once (Graphics_SpanSetup) and the start
-; byte's address is computed once; then each row just applies the span
-; (Graphics_SpanRow) and steps the row pointer -- +1 down a scanline within
-; a cell, +313 (320-7) from a cell's last scanline to the next cell row,
-; the same stepping DrawLine's gfx_ystep_down does (the pointer's low 3
-; bits always equal y&7). The row pointer lives in zp_gfx_dx_low/high --
-; DrawLine's registers, unused by DrawRectangle -- since SpanRow walks
-; zp_gfx_ptr along the row.
+; byte's address is computed once. Then, down the rectangle:
+;   - where it covers all 8 scanlines of a cell row, the row at once: the
+;     bitmap stores a cell's 8 scanlines in consecutive bytes, and the next
+;     cell right after them, so the fully covered cells are one run of bytes
+;     (9 cycles each), with the first and last column masked on either side;
+;   - the scanlines above and below those, one Graphics_SpanRow each.
+; The row pointer lives in zp_gfx_dx_low/high -- DrawLine's registers,
+; unused by DrawRectangle -- since both walk zp_gfx_ptr along the row. Its
+; low 3 bits always equal y&7.
 Graphics_FillRect_Core:
     jsr Graphics_SpanSetup
     jsr Graphics_ComputePixelPointer
@@ -943,32 +946,89 @@ Graphics_FillRect_Core:
     lda zp_gfx_ptr_high
     sta zp_gfx_dx_high
 Graphics_FillRect_Core_RowLoop:
-    lda zp_gfx_dx_low
-    sta zp_gfx_ptr_low
     lda zp_gfx_dx_high
     sta zp_gfx_ptr_high
+    lda zp_gfx_dx_low
+    sta zp_gfx_ptr_low
+    and #7
+    bne Graphics_FillRect_Core_OneRow
+    lda zp_gfx_endy
+    sec
+    sbc zp_gfx_y
+    cmp #7
+    bcs Graphics_FillRect_Core_CellRow
+Graphics_FillRect_Core_OneRow:
     jsr Graphics_SpanRow
     lda zp_gfx_y
     cmp zp_gfx_endy
     beq Graphics_FillRect_Core_Done
     inc zp_gfx_y
-    lda zp_gfx_dx_low
-    and #7
-    cmp #7
-    beq Graphics_FillRect_Core_NextCell
     inc zp_gfx_dx_low
-    jmp Graphics_FillRect_Core_RowLoop
-Graphics_FillRect_Core_NextCell:
-    lda zp_gfx_dx_low
-    clc
-    adc #<313
+    bne +
+    inc zp_gfx_dx_high
++   lda zp_gfx_dx_low
+    and #7
+    bne Graphics_FillRect_Core_RowLoop
+    lda zp_gfx_dx_low                  ; the next cell row: +320, of which
+    clc                                ; the incs did 8
+    adc #<312
     sta zp_gfx_dx_low
     lda zp_gfx_dx_high
-    adc #>313
+    adc #>312
+    sta zp_gfx_dx_high
+    jmp Graphics_FillRect_Core_RowLoop
+
+Graphics_FillRect_Core_CellRow:
+    ldy #7                             ; the first column
+-   lda (zp_gfx_ptr_low),y
+    and zp_gfx_span_notHead
+    ora zp_gfx_span_fillHead
+    sta (zp_gfx_ptr_low),y
+    dey
+    bpl -
+    ldx zp_gfx_span_count
+    beq Graphics_FillRect_Core_CellRowDone
+    ldy #8
+    dex                                ; X = fully covered cells
+    beq Graphics_FillRect_Core_CellTail
+    lda zp_gfx_span_fill
+Graphics_FillRect_Core_Cell:
+.rept 8
+    sta (zp_gfx_ptr_low),y
+    iny
+.endrept
+    bne +
+    inc zp_gfx_ptr_high
++   dex
+    bne Graphics_FillRect_Core_Cell
+Graphics_FillRect_Core_CellTail:       ; Y = the last column's first byte
+    ldx #8
+-   lda (zp_gfx_ptr_low),y
+    and zp_gfx_span_notTail
+    ora zp_gfx_span_fillTail
+    sta (zp_gfx_ptr_low),y
+    iny
+    dex
+    bne -
+Graphics_FillRect_Core_CellRowDone:
+    lda zp_gfx_y                       ; 8 scanlines on (y + 7 <= endy)
+    clc
+    adc #7
+    cmp zp_gfx_endy
+    beq Graphics_FillRect_Core_Done
+    adc #1                             ; (carry clear: below endy)
+    sta zp_gfx_y
+    lda zp_gfx_dx_low
+    clc
+    adc #<320
+    sta zp_gfx_dx_low
+    lda zp_gfx_dx_high
+    adc #>320
     sta zp_gfx_dx_high
     jmp Graphics_FillRect_Core_RowLoop
 Graphics_FillRect_Core_Done:
     rts
+.endif
 
 ; Plots pixels (zp_gfx_x_low/high, zp_gfx_y .. zp_gfx_endy) inclusive.
 ; Caller must ensure start <= end. Destroys x, y, the zp_gfx_span_* scratch,
@@ -1124,18 +1184,14 @@ Screen_DrawRectangle_Done:
 ;
 ;   * The bitmap address and bit mask are computed once, for the start point,
 ;     and then stepped: an X step shifts the mask (adding/subtracting 8 to the
-;     pointer only when it wraps to the next byte); a Y step moves the pointer
-;     one scanline (adding/subtracting 313 = 320-7 only when it crosses into
-;     the next 8-pixel cell row). The pointer's low three bits always equal
-;     y&7 (the bitmap and every cell are 8-byte aligned), so that's what the
-;     cell-crossing test looks at. The old version recomputed the whole
-;     address from x and y for every pixel.
+;     pointer only when it wraps to the next byte); the scanline within the
+;     8-pixel cell row is in Y, so a Y step is iny/dey, moving the pointer
+;     (by 320) only when it leaves the cell row.
 ;   * The error term is 8 bits, with the borrow from SBC as the "went
 ;     negative" test. That needs the major delta to fit in a byte: always
 ;     true for Y-major (dy <= 199), and for X-major unless dx > 255, which
 ;     takes the original 16-bit loop below (Graphics_DrawLine_XMajor_Wide).
-;   * Each loop counts its pixels in X (Y stays 0 for the indirect access)
-;     instead of comparing the coordinate with the end point, and there is a
+;   * Each loop counts its pixels in X instead of comparing the coordinate with the end point, and there is a
 ;     separate loop per step direction, so nothing tests a direction per pixel.
 ;   * Set vs clear is patched into the loops' plot instruction before they
 ;     run (Graphics_DrawLine_Patch): "bit mask" (no effect on A) sets, "eor
@@ -1147,35 +1203,31 @@ Screen_DrawRectangle_Done:
 ; Y and the zp_gfx_* registers -- including x/y, which are NOT advanced to the
 ; end point any more.
 
-; Advance one pixel in X (falls through). The mask is a single bit: shifting
-; it out of the byte means moving to the neighbouring byte, 8 bytes away.
-gfx_xstep_right .macro
-    lsr zp_gfx_mask
-    bcc +
-    ror zp_gfx_mask                 ; carry (1) becomes bit 7 again
+; The mask was shifted out of the byte (carry set): bring it back in at the
+; other end, and move to the neighbouring byte, 8 bytes away. Leaves the
+; carry clear.
+gfx_byte_right .macro
+    ror zp_gfx_mask                 ; becomes bit 7
     lda zp_gfx_ptr_low
-    clc
-    adc #8
+    adc #8                          ; (the ror left the carry clear)
     sta zp_gfx_ptr_low
     bcc +
     inc zp_gfx_ptr_high
+    clc
 +
 .endm
 
-gfx_xstep_left .macro
-    asl zp_gfx_mask
-    bcc +
-    rol zp_gfx_mask                 ; carry (1) becomes bit 0 again
+gfx_byte_left .macro
+    rol zp_gfx_mask                 ; becomes bit 0
     lda zp_gfx_ptr_low
-    sec
-    sbc #8
+    sbc #7                          ; (the rol left the carry clear: 8)
     sta zp_gfx_ptr_low
     bcs +
     dec zp_gfx_ptr_high
-+
++   clc
 .endm
 
-; Advance one scanline down/up, then continue at \back. Within a cell the
+; Multicolor lines: advance one scanline down/up, then continue at \back. Within a cell the
 ; pointer moves by 1; crossing a cell boundary moves it 313 (down: from the
 ; cell's last scanline to the first of the next cell row) or -313.
 gfx_ystep_down .macro back
@@ -1340,15 +1392,13 @@ Graphics_DrawLine_XMajor:
     beq +
     jmp Graphics_DrawLine_XMajor_Wide
 +   jsr Graphics_DrawLine_Patch
-    jsr Graphics_ComputePixelAddress
+    jsr Graphics_DrawLine_Start
     lda zp_gfx_dx_low               ; err = dx >> 1
     lsr
     sta zp_gfx_err_low
-    lda zp_gfx_dx_low               ; X = pixel count, dx+1 (256 wraps to 0,
-    clc                             ; which the dex/beq below counts as 256)
-    adc #1
-    tax
-    ldy #0
+    ldx zp_gfx_dx_low               ; X = pixel count, dx+1 (256 wraps to 0,
+    inx                             ; which the dex/beq below counts as 256)
+    dec zp_gfx_dy                   ; dy - 1: subtracted with the carry clear
     lda zp_gfx_sx
     beq Graphics_DrawLine_XL_Loop
 
@@ -1360,20 +1410,44 @@ Graphics_DrawLine_XR_Plot:
     sta (zp_gfx_ptr_low),y
     dex
     beq Graphics_DrawLine_Done
-    #gfx_xstep_right
+    lsr zp_gfx_mask
+    bcs Graphics_DrawLine_XR_Byte
+Graphics_DrawLine_XR_Err:                            ; carry clear
     lda zp_gfx_err_low              ; err -= dy; borrow = went negative
-    sec
     sbc zp_gfx_dy
     sta zp_gfx_err_low
     bcs Graphics_DrawLine_XR_Loop
-    clc                             ; err += dx, and step Y
-    adc zp_gfx_dx_low
+    adc zp_gfx_dx_low               ; err += dx, and step Y
     sta zp_gfx_err_low
     lda zp_gfx_sy
     beq Graphics_DrawLine_XR_Up
-    #gfx_ystep_down Graphics_DrawLine_XR_Loop
+    iny
+    cpy #8
+    bne Graphics_DrawLine_XR_Loop
+    clc                             ; the next cell row: +320
+    lda zp_gfx_ptr_low
+    adc #<320
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    adc #>320
+    sta zp_gfx_ptr_high
+    ldy #0
+    jmp Graphics_DrawLine_XR_Loop
 Graphics_DrawLine_XR_Up:
-    #gfx_ystep_up Graphics_DrawLine_XR_Loop
+    dey
+    bpl Graphics_DrawLine_XR_Loop
+    sec                             ; the cell row above: -320
+    lda zp_gfx_ptr_low
+    sbc #<320
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    sbc #>320
+    sta zp_gfx_ptr_high
+    ldy #7
+    jmp Graphics_DrawLine_XR_Loop
+Graphics_DrawLine_XR_Byte:
+    #gfx_byte_right
+    jmp Graphics_DrawLine_XR_Err
 
 Graphics_DrawLine_XL_Loop:
     lda (zp_gfx_ptr_low),y
@@ -1383,35 +1457,57 @@ Graphics_DrawLine_XL_Plot:
     sta (zp_gfx_ptr_low),y
     dex
     beq Graphics_DrawLine_Done
-    #gfx_xstep_left
-    lda zp_gfx_err_low
-    sec
+    asl zp_gfx_mask
+    bcs Graphics_DrawLine_XL_Byte
+Graphics_DrawLine_XL_Err:                            ; carry clear
+    lda zp_gfx_err_low              ; err -= dy; borrow = went negative
     sbc zp_gfx_dy
     sta zp_gfx_err_low
     bcs Graphics_DrawLine_XL_Loop
-    clc
-    adc zp_gfx_dx_low
+    adc zp_gfx_dx_low               ; err += dx, and step Y
     sta zp_gfx_err_low
     lda zp_gfx_sy
     beq Graphics_DrawLine_XL_Up
-    #gfx_ystep_down Graphics_DrawLine_XL_Loop
+    iny
+    cpy #8
+    bne Graphics_DrawLine_XL_Loop
+    clc                             ; the next cell row: +320
+    lda zp_gfx_ptr_low
+    adc #<320
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    adc #>320
+    sta zp_gfx_ptr_high
+    ldy #0
+    jmp Graphics_DrawLine_XL_Loop
 Graphics_DrawLine_XL_Up:
-    #gfx_ystep_up Graphics_DrawLine_XL_Loop
+    dey
+    bpl Graphics_DrawLine_XL_Loop
+    sec                             ; the cell row above: -320
+    lda zp_gfx_ptr_low
+    sbc #<320
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    sbc #>320
+    sta zp_gfx_ptr_high
+    ldy #7
+    jmp Graphics_DrawLine_XL_Loop
+Graphics_DrawLine_XL_Byte:
+    #gfx_byte_left
+    jmp Graphics_DrawLine_XL_Err
 
 ; ---------------------------------------------------------------------------
 ; Y-major (dy > dx, so dx <= 198 and the 8-bit error always fits).
 ; ---------------------------------------------------------------------------
 Graphics_DrawLine_YMajor:
     jsr Graphics_DrawLine_Patch
-    jsr Graphics_ComputePixelAddress
+    jsr Graphics_DrawLine_Start
     lda zp_gfx_dy                   ; err = dy >> 1
     lsr
     sta zp_gfx_err_low
-    lda zp_gfx_dy                   ; X = pixel count, dy+1 (<= 200)
-    clc
-    adc #1
-    tax
-    ldy #0
+    ldx zp_gfx_dy                   ; X = pixel count, dy+1 (<= 200)
+    inx
+    dec zp_gfx_dx_low               ; dx - 1: subtracted with the carry clear
     lda zp_gfx_sy
     beq Graphics_DrawLine_YU_Loop
 
@@ -1423,23 +1519,37 @@ Graphics_DrawLine_YD_Plot:
     sta (zp_gfx_ptr_low),y
     dex
     beq Graphics_DrawLine_Done
-    #gfx_ystep_down Graphics_DrawLine_YD_Err
-Graphics_DrawLine_YD_Err:
+    iny
+    cpy #8                          ; (leaves the carry clear below 8)
+    beq Graphics_DrawLine_YD_Cell
+Graphics_DrawLine_YD_Err:                            ; carry clear
     lda zp_gfx_err_low              ; err -= dx; borrow = went negative
-    sec
     sbc zp_gfx_dx_low
     sta zp_gfx_err_low
     bcs Graphics_DrawLine_YD_Loop
-    clc                             ; err += dy, and step X
-    adc zp_gfx_dy
+    adc zp_gfx_dy                   ; err += dy, and step X
     sta zp_gfx_err_low
     lda zp_gfx_sx
     beq Graphics_DrawLine_YD_Left
-    #gfx_xstep_right
+    lsr zp_gfx_mask
+    bcc Graphics_DrawLine_YD_Loop
+    #gfx_byte_right
     jmp Graphics_DrawLine_YD_Loop
 Graphics_DrawLine_YD_Left:
-    #gfx_xstep_left
+    asl zp_gfx_mask
+    bcc Graphics_DrawLine_YD_Loop
+    #gfx_byte_left
     jmp Graphics_DrawLine_YD_Loop
+Graphics_DrawLine_YD_Cell:
+    clc                             ; the next cell row: +320
+    lda zp_gfx_ptr_low
+    adc #<320
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    adc #>320
+    sta zp_gfx_ptr_high
+    ldy #0
+    jmp Graphics_DrawLine_YD_Err
 
 Graphics_DrawLine_YU_Loop:
     lda (zp_gfx_ptr_low),y
@@ -1449,23 +1559,50 @@ Graphics_DrawLine_YU_Plot:
     sta (zp_gfx_ptr_low),y
     dex
     beq Graphics_DrawLine_Done
-    #gfx_ystep_up Graphics_DrawLine_YU_Err
-Graphics_DrawLine_YU_Err:
-    lda zp_gfx_err_low
-    sec
+    dey
+    bmi Graphics_DrawLine_YU_Cell
+Graphics_DrawLine_YU_Clc:
+    clc
+Graphics_DrawLine_YU_Err:                            ; carry clear
+    lda zp_gfx_err_low              ; err -= dx; borrow = went negative
     sbc zp_gfx_dx_low
     sta zp_gfx_err_low
     bcs Graphics_DrawLine_YU_Loop
-    clc
-    adc zp_gfx_dy
+    adc zp_gfx_dy                   ; err += dy, and step X
     sta zp_gfx_err_low
     lda zp_gfx_sx
     beq Graphics_DrawLine_YU_Left
-    #gfx_xstep_right
+    lsr zp_gfx_mask
+    bcc Graphics_DrawLine_YU_Loop
+    #gfx_byte_right
     jmp Graphics_DrawLine_YU_Loop
 Graphics_DrawLine_YU_Left:
-    #gfx_xstep_left
+    asl zp_gfx_mask
+    bcc Graphics_DrawLine_YU_Loop
+    #gfx_byte_left
     jmp Graphics_DrawLine_YU_Loop
+Graphics_DrawLine_YU_Cell:
+    sec                             ; the cell row above: -320
+    lda zp_gfx_ptr_low
+    sbc #<320
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    sbc #>320
+    sta zp_gfx_ptr_high
+    ldy #7
+    jmp Graphics_DrawLine_YU_Clc
+
+; The start pixel: zp_gfx_ptr = its cell's first byte in its row, Y = its
+; scanline in the cell, zp_gfx_mask = its bit.
+Graphics_DrawLine_Start:
+    jsr Graphics_ComputePixelAddress
+    lda zp_gfx_ptr_low              ; the low 3 bits are y & 7
+    and #7
+    tay
+    lda zp_gfx_ptr_low
+    and #$F8
+    sta zp_gfx_ptr_low
+    rts
 
 Graphics_DrawLine_Done:
     rts
@@ -1541,7 +1678,7 @@ Graphics_DrawLine_Wide_AfterY:
 ; the color's repeated 2-bit pattern ANDed with each column's pair mask
 ; (0 when clearing, so the pair goes back to Background). An X step is inx
 ; (or dex), moving to the neighbouring byte, 8 bytes away, when it leaves
-; 0-7; Y steps are the same gfx_ystep_* macros as hi-res (they only touch
+; 0-7; Y steps are the gfx_ystep_* macros (they only touch
 ; the pointer). Y stays 0 for the indirect access, the pixel count is in
 ; zp_gfx_line_count.
 ; ---------------------------------------------------------------------------
@@ -2062,8 +2199,9 @@ Screen_DrawTrapezoid:
 ; Graphics_Trapezoid_Core), and both chains meet at the bottom. Each row the
 ; two x are put in order, so a rounding slip on a near-edge-on shape can
 ; never make a backwards span. Rows are filled with Graphics_SpanEdges/
-; SpanRow, the row address stepped down a scanline, and a shape whose four
-; x are all under 256 runs a narrow copy of the row loop (8-bit x).
+; SpanRow, the row address stepped down a scanline (Graphics_FillQuad_Wide),
+; or, in a shape whose four x are all under 256, by a faster row loop of its
+; own (Graphics_FillQuad_Narrow).
 ;
 ; Flat edges are crossed at once (at the top, the row then spans the flat
 ; top edge); one going back up (not a convex shape) stops its chain, which
@@ -2077,6 +2215,10 @@ graphics_quad_x      .fill 8
 graphics_quad_y      .fill 8
 graphics_quad_row    .word 0
 graphics_quad_wide   .byte 0       ; an x of 256 or more: the 16-bit loop
+; The bits of a span's first / last byte outside it (~span_left/right_mask).
+span_left_keep       .byte $00,$80,$C0,$E0,$F0,$F8,$FC,$FE
+span_right_keep      .byte $7F,$3F,$1F,$0F,$07,$03,$01,$00
+graphics_quad_long   .byte 0       ; Graphics_FillQuad_Narrow: a wide shape's rows
 graphics_quad_sign   .byte 0
 graphics_quad_guard  .byte 0
 graphics_quad_a_at   .byte 0       ; the corner (2i) each chain's edge starts at
@@ -2191,8 +2333,7 @@ Edge:                                  ; A = the edge's height
     jsr Graphics_Quad_NegateParam2
     ldy #$FF
 +   sty graphics_quad_sign
-    jsr Divide16Core                   ; |dx| / height, remainder in param0
-    lda zp_param0_low
+    jsr Graphics_Quad_Divide           ; |dx| / height, remainder in A
     sta \rem
     lda graphics_quad_sign
     beq +
@@ -2212,6 +2353,27 @@ Edge:                                  ; A = the edge's height
     rts
 .endm
 
+; zp_param2 = |dx| / height (zp_param2 / zp_param1), A = the remainder. An
+; edge is seldom much flatter than it is high: subtracting a few times is
+; quicker than Divide16Core then, which takes over after 16.
+Graphics_Quad_Divide:
+    lda zp_param2_high
+    bne Graphics_Quad_Divide_Long
+    tax
+    lda zp_param2_low
+-   cmp zp_param1_low
+    bcc +
+    sbc zp_param1_low
+    inx
+    cpx #16
+    bne -
+Graphics_Quad_Divide_Long:
+    jsr Divide16Core                   ; (zp_param2 is still |dx|)
+    lda zp_param0_low
+    rts
++   stx zp_param2_low
+    rts
+
 ; zp_param2 = -zp_param2 (16-bit).
 Graphics_Quad_NegateParam2:
     sec
@@ -2230,7 +2392,7 @@ Graphics_Quad_NextB:
 
 ; One chain's next row: x += step, or the step with the extra pixel when the
 ; error's add carries; then, at the end of its edge, the chain's next edge.
-graphics_quad_edge .macro xlow, xhigh, error, rem, end, step, stepx, bias, next, wide
+graphics_quad_edge .macro xlow, xhigh, error, rem, end, step, stepx, bias, next
     lda \error
     clc
     adc \rem
@@ -2241,22 +2403,18 @@ graphics_quad_edge .macro xlow, xhigh, error, rem, end, step, stepx, bias, next,
     lda \xlow
     adc \stepx
     sta \xlow
-.if \wide
     lda \xhigh
     adc \stepx+1
     sta \xhigh
-.endif
     jmp Stepped
 NoExtra:
     sta \error                         ; carry still clear
     lda \xlow
     adc \step
     sta \xlow
-.if \wide
     lda \xhigh
     adc \step+1
     sta \xhigh
-.endif
 Stepped:
     lda zp_gfx_y
     cmp \end
@@ -2267,56 +2425,42 @@ Stepped:
 +
 .endm
 
-; The row loop: wide = 0 when every x is under 256 (high bytes not read).
-graphics_quad_rows .macro wide
+; The row loop for a shape with an x of 256 or more.
+Graphics_FillQuad_Wide .proc
 RowLoop:
     lda zp_gfx_quad_a_x_low            ; the two chains' x, in order
     cmp zp_gfx_quad_b_x_low
-.if \wide
     lda zp_gfx_quad_a_x_high
     sbc zp_gfx_quad_b_x_high
-.endif
     bcs BLeft
     lda zp_gfx_quad_a_x_low
     sta zp_gfx_x_low
     lda zp_gfx_quad_b_x_low
     sta zp_gfx_endx_low
-.if \wide
     lda zp_gfx_quad_a_x_high
     sta zp_gfx_x_high
     lda zp_gfx_quad_b_x_high
     sta zp_gfx_endx_high
-.endif
     jmp Ordered
 BLeft:
     lda zp_gfx_quad_b_x_low
     sta zp_gfx_x_low
     lda zp_gfx_quad_a_x_low
     sta zp_gfx_endx_low
-.if \wide
     lda zp_gfx_quad_b_x_high
     sta zp_gfx_x_high
     lda zp_gfx_quad_a_x_high
     sta zp_gfx_endx_high
-.endif
 Ordered:
     #graphics_quad_row_fill
-.if \wide
     jsr Graphics_SpanEdges
-.else
-    jsr Graphics_SpanEdges8
-.endif
     lda zp_gfx_x_low                   ; the span's first byte: the row + (x & ~7)
     and #$F8
     clc
     adc graphics_quad_row
     sta zp_gfx_ptr_low
     lda graphics_quad_row+1
-.if \wide
     adc zp_gfx_x_high
-.else
-    adc #0
-.endif
     sta zp_gfx_ptr_high
     jsr Graphics_SpanRow
     lda zp_gfx_y
@@ -2338,12 +2482,221 @@ Ordered:
     adc #>312
     sta graphics_quad_row+1
 RowDone:
-    #graphics_quad_edge zp_gfx_quad_a_x_low, zp_gfx_quad_a_x_high, zp_gfx_quad_a_error, zp_gfx_quad_a_rem, zp_gfx_quad_a_end, graphics_quad_a_step, graphics_quad_a_stepx, graphics_quad_a_bias, Graphics_Quad_NextA, \wide
-    #graphics_quad_edge zp_gfx_quad_b_x_low, zp_gfx_quad_b_x_high, zp_gfx_quad_b_error, zp_gfx_quad_b_rem, zp_gfx_quad_b_end, graphics_quad_b_step, graphics_quad_b_stepx, graphics_quad_b_bias, Graphics_Quad_NextB, \wide
+    #graphics_quad_edge zp_gfx_quad_a_x_low, zp_gfx_quad_a_x_high, zp_gfx_quad_a_error, zp_gfx_quad_a_rem, zp_gfx_quad_a_end, graphics_quad_a_step, graphics_quad_a_stepx, graphics_quad_a_bias, Graphics_Quad_NextA
+    #graphics_quad_edge zp_gfx_quad_b_x_low, zp_gfx_quad_b_x_high, zp_gfx_quad_b_error, zp_gfx_quad_b_rem, zp_gfx_quad_b_end, graphics_quad_b_step, graphics_quad_b_stepx, graphics_quad_b_bias, Graphics_Quad_NextB
     jmp RowLoop
 Done:
     rts
+.pend
+
+; The same, for a shape with every x under 256: the usual case, and built for
+; speed. A row's bytes are then all within 256 of its first one (8 bytes on
+; for the next cell), so zp_gfx_ptr stays at x = 0 of the row and Y = x & $F8
+; picks the byte. The rows are drawn in runs that end where either chain
+; reaches a corner: nothing but the row itself is looked at in between.
+;
+; A partly covered byte is ((old ^ fill) & keep) ^ fill, keep having the bits
+; outside the span set: old where they are 1, fill where they are 0.
+
+; One chain's step to the next row, as graphics_quad_edge (x: 8 bits).
+graphics_quad_step8 .macro xlow, error, rem, step, stepx, bias
+    lda \error
+    clc
+    adc \rem
+    bcc NoExtra
+    adc \bias                          ; carry set: + 256 - height
+    sta \error
+    clc
+    lda \xlow
+    adc \stepx
+    sta \xlow
+    jmp Stepped
+NoExtra:
+    sta \error                         ; carry still clear
+    lda \xlow
+    adc \step
+    sta \xlow
+Stepped:
 .endm
+
+Graphics_FillQuad_Narrow .proc
+    ldy #0                             ; long: either diagonal 96 or more wide
+    ldx #2
+-   lda graphics_quad_x,x
+    sec
+    sbc graphics_quad_x+4,x
+    bcs +
+    eor #$FF                           ; (one less than the difference)
++   cmp #96
+    bcc +
+    iny
++   dex
+    dex
+    bpl -
+    sty graphics_quad_long
+Run:
+    lda graphics_quad_row
+    sta zp_gfx_ptr_low
+    lda graphics_quad_row+1
+    sta zp_gfx_ptr_high
+    lda zp_gfx_quad_a_end              ; this run's end: the next corner of
+    cmp zp_gfx_quad_b_end              ; either chain, or the bottom one
+    bcc +
+    lda zp_gfx_quad_b_end
++   cmp zp_gfx_endy
+    bcc +
+    lda zp_gfx_endy
++   sta zp_gfx_quad_run_end
+    sec
+    sbc zp_gfx_y
+    sta zp_gfx_quad_run_rows           ; at least 1: a chain's end is below y
+RowLoop:
+.if Flag_Screen_FillQuadMixed
+    lda zp_gfx_ptr_low                 ; its low 3 bits are y & 7
+    and #3
+    tax
+    lda graphics_quad_fills,x
+    sta zp_gfx_span_fill
+.endif
+    ldx zp_gfx_quad_a_x_low            ; X = the left x, Y = the right one
+    ldy zp_gfx_quad_b_x_low
+    cpx zp_gfx_quad_b_x_low
+    bcc +
+    ldx zp_gfx_quad_b_x_low
+    ldy zp_gfx_quad_a_x_low
++   stx zp_gfx_x_low
+    sty zp_gfx_endx_low
+    tya
+    eor zp_gfx_x_low
+    and #$F8
+    beq OneByte
+    lda graphics_quad_long
+    bne LongRow
+
+    tya                                ; the last byte
+    and #7
+    ora graphics_span_tail_ora
+    tax
+    tya
+    and #$F8
+    sta zp_gfx_quad_last
+    tay
+    lda (zp_gfx_ptr_low),y
+    eor zp_gfx_span_fill
+    and span_right_keep,x
+    eor zp_gfx_span_fill
+    sta (zp_gfx_ptr_low),y
+    lda zp_gfx_x_low                   ; the first byte
+    and graphics_span_head_and
+    tax
+    lda zp_gfx_x_low
+    and #$F8
+    tay
+    lda (zp_gfx_ptr_low),y
+    eor zp_gfx_span_fill
+    and span_left_keep,x
+    eor zp_gfx_span_fill
+    sta (zp_gfx_ptr_low),y
+    ldx zp_gfx_span_fill               ; those in between
+    clc
+-   tya
+    adc #8                             ; (carry clear: Y is below the last)
+    tay
+    cpy zp_gfx_quad_last
+    bcs RowDone
+    txa
+    sta (zp_gfx_ptr_low),y
+    bcc -
+OneByte:
+    tya
+    and #7
+    ora graphics_span_tail_ora
+    tay
+    lda zp_gfx_x_low
+    and graphics_span_head_and
+    tax
+    lda span_left_keep,x
+    ora span_right_keep,y
+    sta zp_gfx_mask
+    lda zp_gfx_x_low
+    and #$F8
+    tay
+    lda (zp_gfx_ptr_low),y
+    eor zp_gfx_span_fill
+    and zp_gfx_mask
+    eor zp_gfx_span_fill
+    sta (zp_gfx_ptr_low),y
+
+RowDone:
+    inc zp_gfx_ptr_low                 ; the next row: +1 within a cell, +313
+    lda zp_gfx_ptr_low                 ; into the next cell row (the low byte
+    and #7                             ; is 64n + 0..7, never $FF: no carry)
+    beq NextCellRow
+Step:
+    #graphics_quad_step8 zp_gfx_quad_a_x_low, zp_gfx_quad_a_error, zp_gfx_quad_a_rem, graphics_quad_a_step, graphics_quad_a_stepx, graphics_quad_a_bias
+    #graphics_quad_step8 zp_gfx_quad_b_x_low, zp_gfx_quad_b_error, zp_gfx_quad_b_rem, graphics_quad_b_step, graphics_quad_b_stepx, graphics_quad_b_bias
+    dec zp_gfx_quad_run_rows
+    beq RunDone
+    jmp RowLoop
+
+; A row of a wide shape: Graphics_SpanRow takes longer to set up, but only 8
+; cycles for each byte in between, not 22.
+LongRow:
+    lda zp_gfx_ptr_high
+    sta graphics_quad_row+1
+    lda zp_gfx_ptr_low
+    sta graphics_quad_row
+    jsr Graphics_SpanEdges8
+    lda zp_gfx_x_low
+    and #$F8
+    clc
+    adc zp_gfx_ptr_low
+    sta zp_gfx_ptr_low
+    bcc +
+    inc zp_gfx_ptr_high
++   jsr Graphics_SpanRow
+    lda graphics_quad_row
+    sta zp_gfx_ptr_low
+    lda graphics_quad_row+1
+    sta zp_gfx_ptr_high
+    jmp RowDone
+
+NextCellRow:
+    lda zp_gfx_ptr_low
+    clc
+    adc #<312
+    sta zp_gfx_ptr_low
+    lda zp_gfx_ptr_high
+    adc #>312
+    sta zp_gfx_ptr_high
+    jmp Step
+
+RunDone:
+    lda zp_gfx_quad_run_end
+    beq Done                           ; that was the bottom row
+    sta zp_gfx_y
+    cmp zp_gfx_endy
+    beq BottomRow
+    ldx zp_gfx_ptr_low                 ; (a flat edge fills its row from it)
+    stx graphics_quad_row
+    ldx zp_gfx_ptr_high
+    stx graphics_quad_row+1
+    cmp zp_gfx_quad_a_end
+    bne +
+    jsr Graphics_Quad_NextA
++   lda zp_gfx_y
+    cmp zp_gfx_quad_b_end
+    bne +
+    jsr Graphics_Quad_NextB
++   jmp Run
+BottomRow:
+    lda #0                             ; a run of its own (no end is row 0:
+    sta zp_gfx_quad_run_end            ; every run ends below the top row)
+    inc zp_gfx_quad_run_rows           ; 0 -> 1
+    jmp RowLoop
+Done:
+    rts
+.pend
 
 Graphics_FillQuad_Core:
     lda graphics_quad_x+1
@@ -2411,10 +2764,9 @@ Graphics_FillQuad_Core:
     jsr Graphics_Quad_NextA
     jsr Graphics_Quad_NextB
     lda graphics_quad_wide
-    bne Graphics_FillQuad_Wide
-    #graphics_quad_rows 0
-Graphics_FillQuad_Wide:
-    #graphics_quad_rows 1
+    bne +
+    jmp Graphics_FillQuad_Narrow
++   jmp Graphics_FillQuad_Wide
 
 ; No height: one row, from the smallest x to the largest.
 Graphics_FillQuad_Flat:

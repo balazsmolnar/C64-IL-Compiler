@@ -34,10 +34,10 @@ static class Icosahedron
     // pixels (CamDist +- the 30-pixel corners, and some to spare).
     const uint MinDistance = 110;
     const uint Distances = 81;
-    static uint[] Recip;
+    static readonly uint[] Recip = new uint[Distances];
 
     const uint Steps = 64;
-    static int[] Sin;               // 64 * sin(2 pi i / 64)
+    static readonly int[] Sin = new int[Steps];     // 64 * sin(2 pi i / 64)
 
     // Faces (wound clockwise on screen, y down, when seen from outside).
     static readonly uint[] FaceA = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 5, 6, 7 };
@@ -46,13 +46,12 @@ static class Icosahedron
     const uint Faces = 20;
     const uint Vertices = 12;
 
-    // This frame's vertices: rotated (quarter pixels) and on screen. These
-    // and the two tables above exist only during its turn (Start/End).
-    static long[] PX;
-    static long[] PY;
-    static long[] PZ;
-    static uint[] SX;
-    static uint[] SY;
+    // This frame's vertices: rotated (quarter pixels) and on screen.
+    static readonly long[] PX = new long[Vertices];
+    static readonly long[] PY = new long[Vertices];
+    static readonly long[] PZ = new long[Vertices];
+    static readonly uint[] SX = new uint[Vertices];
+    static readonly uint[] SY = new uint[Vertices];
 
     // A face's corners add up to 3 g, 290 quarter pixels long: it faces the
     // camera when their z adds up to less than -3 |g|^2 / (CamDist *
@@ -82,17 +81,9 @@ static class Icosahedron
     static uint olderMinX_, olderMinY_, olderMaxX_, olderMaxY_;
     static uint lastX_, lastY_;
 
-    // Every time it comes on (right after SetScreenMode, which clears both
-    // buffers and shows buffer 0): its tables, nothing to erase yet.
-    public static void Start()
+    // Once: the tables.
+    public static void Init()
     {
-        Sin = new int[Steps];
-        Recip = new uint[Distances];
-        PX = new long[Vertices];
-        PY = new long[Vertices];
-        PZ = new long[Vertices];
-        SX = new uint[Vertices];
-        SY = new uint[Vertices];
         for (uint i = 0; i <= Steps / 4; i++)
         {
             int value = (int)(64f * MathF.Sin(i * (2f * MathF.PI / Steps)) + 0.5f);
@@ -107,6 +98,13 @@ static class Icosahedron
             ulong d = i + MinDistance;
             Recip[i] = (uint)((64UL * CamDist + d / 2) / d);
         }
+    }
+
+    // Every time it comes on (right after SetScreenMode, which clears both
+    // buffers and shows buffer 0): its starting position, nothing to erase
+    // yet.
+    public static void Start()
+    {
         angleY_ = 0;
         angleX_ = 6;
         centerX_ = 128;
@@ -118,18 +116,6 @@ static class Icosahedron
         minY_ = oldMinY_ = olderMinY_ = 100;
         maxY_ = oldMaxY_ = olderMaxY_ = 100;
         C64.Screen.SetDrawBuffer(1);
-    }
-
-    // When its turn ends.
-    public static void End()
-    {
-        Sin = null;
-        Recip = null;
-        PX = null;
-        PY = null;
-        PZ = null;
-        SX = null;
-        SY = null;
     }
 
     static long Shift6(long value) => value >> 6;

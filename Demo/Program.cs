@@ -10,9 +10,9 @@ namespace Demo;
 // Four 3D demos taking turns, 10 seconds each, all on light blue and
 // double buffered: a wireframe globe (RotatingSphere.cs, hi-res), a solid
 // cube (RotatingCube.cs, multicolor), a flat-shaded icosahedron
-// (Icosahedron.cs, multicolor) and a warp-speed starfield (Starfield.cs,
-// hi-res). Switching sets the screen mode again (which clears both
-// buffers) and restarts the demo.
+// (Icosahedron.cs, multicolor) and a wireframe that melts from one shape
+// into another (MorphingSolid.cs, hi-res). Switching sets the screen mode
+// again (which clears both buffers) and restarts the demo.
 class Program
 {
     // The KERNAL's jiffy clock ($A0-$A2, 60 ticks a second) keeps running:
@@ -28,10 +28,10 @@ class Program
         // see OpNewObj) and set up via Init().
         var cube = new RotatingCube();
         cube.Init();
-        // The others build their tables when their turn starts and drop
-        // them when it ends: the heap (about 2 KB in the double-buffered
-        // layout) holds one demo's tables at a time. The heap only gets
-        // freed space back when it is compacted, which GC.Collect does.
+        // Every demo's tables are static arrays, filled once, here.
+        RotatingSphere.Init();
+        Icosahedron.Init();
+        MorphingSolid.Init();
         C64.Screen.SetBorderColor(Colors.LightBlue);
         for (;;)
         {
@@ -40,8 +40,6 @@ class Program
             ulong start = Now();
             while (Running(start))
                 RotatingSphere.Step();
-            RotatingSphere.End();
-            GC.Collect();
 
             // MatrixHigh=White(1), MatrixLow=Red(2), ColorRam=LightGreen:
             // the cube's three axis-pair face colors (RotatingCube.ColorX/Y/Z).
@@ -57,16 +55,12 @@ class Program
             start = Now();
             while (Running(start))
                 Icosahedron.Step();
-            Icosahedron.End();
-            GC.Collect();
 
             HiRes();
-            Starfield.Start();
+            MorphingSolid.Start();
             start = Now();
             while (Running(start))
-                Starfield.Step();
-            Starfield.End();
-            GC.Collect();
+                MorphingSolid.Step();
         }
     }
 

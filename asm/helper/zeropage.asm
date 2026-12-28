@@ -161,6 +161,12 @@ zp_gfx_quad_a_rem    = zp_gfx_dy             ; $10
 zp_gfx_quad_b_rem    = zp_gfx_radius         ; $19
 zp_gfx_quad_a_end    = zp_gfx_cx_low         ; $16
 zp_gfx_quad_b_end    = zp_gfx_cx_high        ; $17
+; Graphics_FillQuad_Narrow only, not kept across a flat edge's fill (these are
+; free or scratch there): rows left in this run, the row it ends on (0: the
+; bottom one is being drawn), the last byte of the row.
+zp_gfx_quad_run_rows = zp_gfx_y_high         ; $09
+zp_gfx_quad_run_end  = zp_gfx_endx_high      ; $0B
+zp_gfx_quad_last     = zp_gfx_span_notTail   ; $14
 
 ; Bitmap blit scratch (Bitmap_Blit_Core/Bitmap_WriteMaskByte in
 ; asm/C64Graphics.asm): DrawLine's/DrawCircle's registers reused under new

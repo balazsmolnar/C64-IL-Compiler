@@ -6,7 +6,8 @@ namespace Beaconfall;
 // wrapping around), the ground is at height 0. Yaw is a byte angle (0 =
 // north, 64 = east), roll and pitch are small signed byte angles.
 //
-// Joystick 2: left/right banks (and the bank turns the craft), up pushes
+// Joystick 2: left/right banks, which turns the craft (the picture stays
+// level, see View), up pushes
 // the nose down, down pulls it up; with fire held, up/down is the throttle.
 // Released, the stick lets roll and pitch settle back to level.
 static class Flight
@@ -24,8 +25,8 @@ static class Flight
     const long MinHeight = 6;           // sitting on the ground
     const long MaxHeight = 2000;
 
-    // Yaw in 1/256ths of a byte angle; the fractions of the moves (0..63
-    // sixty-fourths) carried over to the next frame.
+    // Yaw in 1/256ths of a byte angle; the fractions of the moves (0..127
+    // 128ths) carried over to the next frame.
     static ulong yawFine_;
     static long fracX_, fracZ_, fracH_;
 
@@ -85,12 +86,12 @@ static class Flight
         fracX_ += Speed * Trig.Sin(Yaw);
         fracZ_ += Speed * Trig.Cos(Yaw);
         fracH_ += Speed * Trig.Sin((uint)Pitch);
-        X = (ulong)((long)X + (fracX_ >> 6));
-        Z = (ulong)((long)Z + (fracZ_ >> 6));
-        Height += fracH_ >> 6;
-        fracX_ &= 63;
-        fracZ_ &= 63;
-        fracH_ &= 63;
+        X = (ulong)((long)X + (fracX_ >> 7));
+        Z = (ulong)((long)Z + (fracZ_ >> 7));
+        Height += fracH_ >> 7;
+        fracX_ &= 127;
+        fracZ_ &= 127;
+        fracH_ &= 127;
 
         if (Height < MinHeight)
         {

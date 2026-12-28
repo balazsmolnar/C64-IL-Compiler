@@ -1,7 +1,7 @@
 namespace Beaconfall;
 
 // The wireframe shapes. A vertex is (x, y, z) from the object's base point:
-// x east and z north in steps of 4 units (-32..32, so a frame's rotation
+// x east and z north in steps of 4 units (-24..24, so a frame's rotation
 // of them comes from small tables, see Structures), y up in units. An edge
 // joins two of its shape's vertices (numbered from 0 for each shape).
 static class Shapes

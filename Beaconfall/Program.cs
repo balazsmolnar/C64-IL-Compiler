@@ -15,9 +15,7 @@ class Program
         C64.Screen.SetBorderColor(Colors.Black);
         C64.Screen.SetScreenMode(ScreenMode.Bitmap);
         C64.Screen.SetBitmapColors(0x16);       // white lines on blue
-        LineList.Init();
-        View.Init();
-        Structures.Init();
+        EraseList.Init();
         Flight.Init();
         for (;;)
         {

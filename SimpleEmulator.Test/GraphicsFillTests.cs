@@ -54,6 +54,9 @@ Flag_Screen_DrawTrapezoid = 1
 Flag_Screen_FillQuad = 1
 Flag_Screen_FillQuadMixed = 1
 Flag_Screen_ClearBitmap = 1
+Flag_Screen_ClearCells = 1
+Flag_FixedPoint_Scale256 = 1
+Flag_FixedPoint_Scale128 = 1
 Graphics_Bitmap = ${BitmapAddress:x4}
 ; the code above both bitmap pages the tests use ($2000, and $4000 for
 ; ClearBitmap, with its guard bytes to $6100): it outgrew $1000-$1FFF
@@ -76,6 +79,36 @@ Harness_Clear
     jsr Graphics_ClearBitmap
     brk
 Harness_ClearPage .byte 0
+Harness_ClearCells
+    .for i = 0, i < 3, i = i + 1
+    lda Harness_Args+i
+    pha
+    .next
+    lda Harness_Args+3
+    jsr Screen_ClearCells
+    brk
+Harness_Scale256
+    lda Harness_Args+1
+    pha
+    lda Harness_Args
+    pha
+    lda Harness_Args+2
+    jsr FixedPoint_Scale256
+    jmp Harness_Result
+Harness_Scale128
+    lda Harness_Args+1
+    pha
+    lda Harness_Args
+    pha
+    lda Harness_Args+2
+    jsr FixedPoint_Scale128
+Harness_Result
+    pla
+    sta Harness_Args
+    pla
+    sta Harness_Args+1
+    brk
+Harness_Args .fill 4
 Harness_Trapezoid
     jsr Graphics_Trapezoid_Core
     brk
@@ -816,6 +849,60 @@ Harness_Line
             byte expected = a >= start && a < start + 8000 ? (byte)0 : (byte)0xA5;
             if (emulator.GetMemory(a) != expected)
                 Assert.Fail($"byte ${a:X4} is ${emulator.GetMemory(a):X2}, expected ${expected:X2}");
+        }
+    }
+
+    // Screen.ClearCells: the cells of the rectangle and nothing else, also
+    // past 31 columns (two parts) and at every edge of the screen.
+    [Test]
+    public void ClearCells_Clears_Exactly_The_Rectangle()
+    {
+        foreach (var (column, row, width, height) in new[]
+        {
+            (0, 0, 1, 1), (39, 24, 1, 1), (0, 0, 40, 25), (5, 3, 31, 2), (4, 7, 32, 9), (8, 20, 32, 5),
+            (0, 10, 40, 1), (12, 0, 3, 25), (31, 5, 9, 4), (32, 6, 8, 19), (33, 1, 2, 1), (7, 7, 0, 3), (7, 7, 3, 0),
+        })
+        {
+            emulator.SetMemory(BitmapAddress - 256, Enumerable.Repeat((byte)0xA5, 256 + 8192 + 256).ToArray());
+            emulator.SetMemory(Label("Harness_Args"), (byte)column, (byte)row, (byte)width, (byte)height);
+            emulator.SetProgramCounter(Label("Harness_ClearCells"));
+            Assert.That(emulator.RunUntil(new HashSet<int>(), 5_000_000, out _, out _), Is.EqualTo(RunResult.Halted));
+            for (int a = BitmapAddress - 256; a < BitmapAddress + 8192 + 256; a++)
+            {
+                int offset = a - BitmapAddress, x = offset / 8 % 40, y = offset / 320;
+                bool inside = offset >= 0 && offset < BitmapBytes && x >= column && x < column + width && y >= row && y < row + height;
+                if (emulator.GetMemory(a) != (inside ? 0 : 0xA5))
+                    Assert.Fail($"({column}, {row}, {width}, {height}): byte ${a:X4} is ${emulator.GetMemory(a):X2}");
+            }
+        }
+    }
+
+    // ---- FixedPoint ----
+
+    int Scale(string harness, int value, int fraction)
+    {
+        emulator.SetMemory(Label("Harness_Args"), (byte)value, (byte)(value >> 8), (byte)fraction);
+        emulator.SetProgramCounter(Label(harness));
+        Assert.That(emulator.RunUntil(new HashSet<int>(), 5_000, out _, out _), Is.EqualTo(RunResult.Halted));
+        return (short)(emulator.GetMemory(Label("Harness_Args")) | emulator.GetMemory(Label("Harness_Args") + 1) << 8);
+    }
+
+    // Every fraction, against C#'s own (32-bit, rounded toward 0) arithmetic.
+    [Test]
+    public void FixedPoint_Scales_Every_Fraction()
+    {
+        var random = new Random(1);
+        var values = new List<int> { 0, 1, -1, 2, 127, 128, 255, 256, 257, -255, -256, -257, 511, 512, -512, 32767, -32767, -32768 };
+        for (int i = 0; i < 10; i++)
+            values.Add(random.Next(-32768, 32768));
+        foreach (int value in values)
+        {
+            for (int f = 0; f < 256; f++)
+                if (Scale("Harness_Scale256", value, f) != value * f / 256)
+                    Assert.Fail($"{value} * {f} / 256 = {Scale("Harness_Scale256", value, f)}");
+            for (int f = -127; f < 128; f++)
+                if (Scale("Harness_Scale128", value, f) != value * f / 128)
+                    Assert.Fail($"{value} * {f} / 128 = {Scale("Harness_Scale128", value, f)}");
         }
     }
 

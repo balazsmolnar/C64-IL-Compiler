@@ -182,6 +182,12 @@ namespace C64Lib
             // long. Leaves the color matrix alone.
             public static void ClearBitmap() { }
 
+            // The same for a rectangle of 8x8 cells (column 0-39, row 0-24;
+            // it must lie inside the screen): about 40 cycles a cell, so what
+            // moved over a small part of a buffer is erased far faster than
+            // line by line. Leaves the color matrix alone.
+            public static void ClearCells(uint column, uint row, uint width, uint height) { }
+
             // Fills every cell of the color matrix (both buffers' when
             // double buffering) with one byte: high nibble = foreground,
             // low nibble = background. Without this, buffer 1's matrix would

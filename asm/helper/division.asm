@@ -449,3 +449,147 @@ zero                            ; A = 0
     sta zp_param0_high
     rts
 .pend
+
+; ---------------------------------------------------------------------------
+; C64Lib.FixedPoint: a signed 16-bit value times an 8-bit fraction, the
+; 24-bit product's upper 16 bits (rounded toward 0).
+;   Scale256(value, fraction): fraction / 256, 0..255
+;   Scale128(value, fraction): fraction / 128, -127..127 (done as twice the
+;   magnitude / 256)
+; a * b = f(a + b) - f(|a - b|) with f(n) = n * n / 4 (rounded down: a + b
+; and a - b are both odd or both even, so what is dropped cancels out). The
+; two table pointers start at entry `fraction`, so (pointer),y with Y = a is
+; entry a + b. Pointers in the zp_param bank, not patched operands: that bank
+; is saved around an interrupt handler, so a handler may call these too.
+; ---------------------------------------------------------------------------
+.weak
+Flag_FixedPoint_Scale256 = 0
+Flag_FixedPoint_Scale128 = 0
+.endweak
+.if Flag_FixedPoint_Scale256 | Flag_FixedPoint_Scale128
+
+fixed_f_low  = zp_param4_low        ; -> fixed_squares_low + fraction
+fixed_f_high = zp_param0_low        ; -> fixed_squares_high + fraction
+fixed_sign   = zp_param3_low        ; bit 7: the result is negative
+fixed_part   = zp_param3_high
+fixed_value  = zp_param2_low
+
+; X = |Y - fraction|
+fixed_difference .macro
+    tya
+    sec
+    sbc fixed_f_low
+    bcs +
+    eor #$FF
+    adc #1                          ; (carry clear)
++   tax
+.endm
+
+.if Flag_FixedPoint_Scale256
+FixedPoint_Scale256
+    sta fixed_f_low                 ; last argument byte: in A (OpCall.ArgInARoutines)
+    lda #0
+    sta fixed_sign
+.if Flag_FixedPoint_Scale128
+    beq FixedPoint_Scale
+.endif
+.endif
+.if Flag_FixedPoint_Scale128
+FixedPoint_Scale128
+    tax
+    and #$80
+    sta fixed_sign
+    beq +
+    txa
+    eor #$FF
+    tax
+    inx
++   txa
+    asl a
+    sta fixed_f_low
+.endif
+
+FixedPoint_Scale
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_int16 fixed_value
+    lda fixed_f_low
+    sta fixed_f_high
+    lda #>fixed_squares_low
+    sta fixed_f_low+1
+    lda #>fixed_squares_high
+    sta fixed_f_high+1
+
+    lda fixed_value+1
+    bpl FixedPoint_Positive
+    eor #$FF
+    tax
+    sec
+    lda #0
+    sbc fixed_value
+    sta fixed_value
+    bne +                           ; -$xx00: the complement, + 1
+    inx
++   stx fixed_value+1
+    lda fixed_sign
+    eor #$80
+    sta fixed_sign
+FixedPoint_Positive
+
+    ; the low byte's product: only its high byte counts
+    ldy fixed_value
+    #fixed_difference
+    lda (fixed_f_low),y
+    cmp fixed_squares_low,x
+    lda (fixed_f_high),y
+    sbc fixed_squares_high,x
+    sta fixed_value
+
+    ; + the high byte's
+    ldy fixed_value+1
+    beq FixedPoint_Signed
+    #fixed_difference
+    sec
+    lda (fixed_f_low),y
+    sbc fixed_squares_low,x
+    sta fixed_part
+    lda (fixed_f_high),y
+    sbc fixed_squares_high,x
+    tay
+    clc
+    lda fixed_part
+    adc fixed_value
+    sta fixed_value
+    bcc +
+    iny
++   sty fixed_value+1
+
+FixedPoint_Signed
+    lda fixed_sign
+    bmi FixedPoint_Negative
+    lda fixed_value+1
+    pha
+    lda fixed_value
+    pha
+    #stack_return_to_saved_address zp_tmp1_low
+FixedPoint_Negative
+    sec
+    lda #0
+    sbc fixed_value
+    tax
+    lda #0
+    sbc fixed_value+1
+    pha
+    txa
+    pha
+    #stack_return_to_saved_address zp_tmp1_low
+
+    .align 256
+fixed_squares_low
+.for i = 0, i < 512, i = i + 1
+    .byte <(i * i / 4)
+.next
+fixed_squares_high
+.for i = 0, i < 512, i = i + 1
+    .byte >((i * i / 4) & $FFFF)
+.next
+.endif

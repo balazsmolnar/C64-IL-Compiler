@@ -1,3 +1,5 @@
+using C64Lib;
+
 namespace Beaconfall;
 
 // Everything standing on the plain: the six beacons, the wreck of the
@@ -32,95 +34,79 @@ static class Structures
     // Nothing farther than this east-west or north-south is drawn.
     public const long Far = 4000;
 
-    // k steps of 4 units east or north (k = 0..32) turned by the yaw: the
-    // (k * 4 * cos) >> 6 and (k * 4 * sin) >> 6 of this frame.
-    static long[] cosSteps_, sinSteps_;
-    static uint stepsYaw_;              // the yaw they are for
-    // A shape's vertices on the screen, and whether each could be projected.
-    static long[] vertexX_, vertexY_;
-    static bool[] vertexShown_;
-    const uint MaxVertices = 16;
+    // Whether each object is in range and ahead, and which are checked next.
+    static bool[] ahead_ = new bool[Count];
+    static uint check_;
 
-    public static void Init()
-    {
-        cosSteps_ = new long[33];
-        sinSteps_ = new long[33];
-        stepsYaw_ = 1;                  // not the starting yaw: built at once
-        vertexX_ = new long[MaxVertices];
-        vertexY_ = new long[MaxVertices];
-        vertexShown_ = new bool[MaxVertices];
-    }
+    // A shape's vertices are at most Middle steps of 4 units from its base
+    // point: entry Middle + k is k steps east (or north) turned by the yaw,
+    // the k * 4 * cos and k * 4 * sin of stepsYaw_.
+    const uint Middle = 24;
+    static int[] cosSteps_ = new int[2 * Middle + 1];
+    static int[] sinSteps_ = new int[2 * Middle + 1];
+    static uint stepsYaw_ = 1;          // not the starting yaw: built at once
+
+    // A shape's vertices on the screen, and where each is (Clip.Code), or
+    // Behind.
+    const uint MaxVertices = 16;
+    const uint Behind = 16;
+    static long[] vertexX_ = new long[MaxVertices];
+    static long[] vertexY_ = new long[MaxVertices];
+    static uint[] vertexCode_ = new uint[MaxVertices];
 
     public static void Draw()
     {
-        long cos = Trig.Cos(Flight.Yaw), sin = Trig.Sin(Flight.Yaw);
-        if (Flight.Yaw != stepsYaw_)
-        {
-            stepsYaw_ = Flight.Yaw;
-            long cosSum = 0, sinSum = 0;
-            for (uint k = 0; k <= 32; k++)
-            {
-                cosSteps_[k] = cosSum >> 4;
-                sinSteps_[k] = sinSum >> 4;
-                cosSum += cos;
-                sinSum += sin;
-            }
-        }
+        int cos = Trig.Cos(Flight.Yaw), sin = Trig.Sin(Flight.Yaw);
 
         // The heading to the nearest eighth of a turn, as a direction east
         // and north of -1, 0 or 1 (unscaled: a diagonal is sqrt(2) long).
-        // It is within 22.5 degrees of the heading, and the view reaches
-        // at most 56 degrees from that (45, and the corners when rolled):
-        // nothing behind it (by more than its radius) is in view, which
-        // only takes additions to see.
+        // It is within 22.5 degrees of the heading, and the view reaches 45
+        // from that: nothing behind it (by more than its radius) is in
+        // view, which only takes additions to see. That is 22.5 degrees to
+        // spare, as much as the craft turns in 4 frames: so each object is
+        // checked every fourth frame only.
         uint octant = ((Flight.Yaw + 16) >> 5) & 7;
-        long axisEast = octant == 0 || octant == 4 ? 0 : octant < 4 ? 1 : -1;
-        long axisNorth = octant == 2 || octant == 6 ? 0 : octant < 2 || octant > 6 ? 1 : -1;
+        int axisEast = octant == 0 || octant == 4 ? 0 : octant < 4 ? 1 : -1;
+        int axisNorth = octant == 2 || octant == 6 ? 0 : octant < 2 || octant > 6 ? 1 : -1;
 
         long baseX = (long)(Flight.X - 32768), baseZ = (long)(Flight.Z - 32768);
+        check_ = (check_ + 1) & 3;
         for (uint o = 0; o < Count; o++)
         {
+            bool check = (o & 3) == check_;
+            if (!check && !ahead_[o])
+                continue;
             uint shape = Kind[o];
             long dx = OffX[o] - baseX, dz = OffZ[o] - baseZ;
-            // -range <= dx, dz <= range: dx + range at most twice range, unsigned.
-            long range = Shapes.Range[shape];
-            ulong span = (ulong)(range + range);
-            if ((ulong)(dx + range) > span || (ulong)(dz + range) > span)
-                continue;
-            long along = 0;
-            if (axisEast > 0)
-                along = dx;
-            else if (axisEast < 0)
-                along = -dx;
-            if (axisNorth > 0)
-                along += dz;
-            else if (axisNorth < 0)
-                along -= dz;
-            if (along < -2 * Shapes.Radius[shape])
-                continue;
-            // Turned by the yaw. Near, exactly; farther, to 8 units (an
-            // eighth of the offset, so the products stay within 16 bits).
-            long right, forward;
-            if (dx < 512 && dx > -512 && dz < 512 && dz > -512)
+            long radius = Shapes.Radius[shape];
+            if (check)
             {
-                right = ((dx * cos) >> 6) - ((dz * sin) >> 6);
-                forward = ((dx * sin) >> 6) + ((dz * cos) >> 6);
-            }
-            else
-            {
-                long ex = dx >> 3, ez = dz >> 3;
-                right = ((ex * cos) >> 3) - ((ez * sin) >> 3);
-                forward = ((ex * sin) >> 3) + ((ez * cos) >> 3);
+                ahead_[o] = false;
+                long range = Shapes.Range[shape];
+                if (dx > range || dx < -range || dz > range || dz < -range)
+                    continue;
+                long along = radius + radius;
+                if (axisEast > 0)
+                    along += dx;
+                else if (axisEast < 0)
+                    along -= dx;
+                if (axisNorth > 0)
+                    along += dz;
+                else if (axisNorth < 0)
+                    along -= dz;
+                if (along < 0)
+                    continue;
+                ahead_[o] = true;
             }
 
-            long radius = Shapes.Radius[shape];
-            if (forward + radius <= View.Near)
+            // Turned by the yaw. In view: ahead, and at most as far to the
+            // side.
+            long forward = FixedPoint.Scale128(dx, sin) + FixedPoint.Scale128(dz, cos);
+            long side = forward + radius;
+            if (side <= View.Near)
                 continue;
-            // The view is 90 degrees wide, and its corners reach half as
-            // far again when it is rolled 45 degrees.
-            long side = radius;
-            if (forward > 0)
-                side += forward + (forward >> 1);
+            side += radius;
+            long right = FixedPoint.Scale128(dx, cos) - FixedPoint.Scale128(dz, sin);
             if (right > side || right < -side)
                 continue;
 
@@ -131,58 +117,114 @@ static class Structures
         }
     }
 
-    // A far object: a vertical line, its base to its top (one projection:
-    // View.ProjectAgain gives the top).
+    // A far object: a vertical line, its base to its top.
     static void DrawFar(long right, long forward, long height)
     {
-        if (!View.Project(right, Flight.Height, forward))
+        View.Project(right, Flight.Height, forward);
+        long x = View.ScreenX, bottom = View.ScreenY;
+        if (x < 0 || x > Clip.MaxX)
             return;
-        long x0 = View.ScreenX, y0 = View.ScreenY;
-        if (View.ProjectAgain(Flight.Height - height))
-            AddClipped(x0, y0, View.ScreenX, View.ScreenY);
+        View.Project(right, Flight.Height - height, forward);
+        long top = View.ScreenY;
+        if (bottom < 0 || top > Clip.MaxY)
+            return;
+        if (top < 0)
+            top = 0;
+        if (bottom > Clip.MaxY)
+            bottom = Clip.MaxY;
+        uint column = (uint)(x >> 3);
+        if (AddCells(column, (uint)top, column, (uint)bottom))
+            C64.Screen.DrawLine((ulong)x, (ulong)top, (ulong)x, (ulong)bottom);
     }
 
     static void DrawShape(uint shape, long right, long forward)
     {
+        if (Flight.Yaw != stepsYaw_)
+            BuildSteps();
+        // The part of the view the vertices span (columns of cells, rows of
+        // pixels): what is drawn lies in it.
+        uint left = 39, rightmost = 0, top = (uint)Clip.MaxY, bottom = 0;
+        uint all = 15;
         uint first = Shapes.FirstVertex[shape];
         uint count = Shapes.VertexCount[shape];
         for (uint v = 0; v < count; v++)
         {
-            int east = Shapes.VX[first + v], north = Shapes.VZ[first + v];
-            long r = right + Steps(east, cosSteps_) - Steps(north, sinSteps_);
-            long f = forward + Steps(east, sinSteps_) + Steps(north, cosSteps_);
-            bool shown = View.Project(r, Flight.Height - (long)Shapes.VY[first + v], f);
-            vertexShown_[v] = shown;
-            vertexX_[v] = View.ScreenX;
-            vertexY_[v] = View.ScreenY;
+            uint east = (uint)(Shapes.VX[first + v] + (int)Middle), north = (uint)(Shapes.VZ[first + v] + (int)Middle);
+            long f = forward + sinSteps_[east] + cosSteps_[north];
+            if (f <= View.Near)
+            {
+                vertexCode_[v] = Behind;
+                all = 0;
+                continue;
+            }
+            View.Project(right + cosSteps_[east] - sinSteps_[north], Flight.Height - (long)Shapes.VY[first + v], f);
+            long x = View.ScreenX, y = View.ScreenY;
+            uint code = Clip.Code(x, y);
+            vertexX_[v] = x;
+            vertexY_[v] = y;
+            vertexCode_[v] = code;
+            all &= code;
+            if (code != 0)
+            {
+                if (x < 0) x = 0;
+                else if (x > Clip.MaxX) x = Clip.MaxX;
+                if (y < 0) y = 0;
+                else if (y > Clip.MaxY) y = Clip.MaxY;
+            }
+            uint column = (uint)(x >> 3), row = (uint)y;
+            if (column < left) left = column;
+            if (column > rightmost) rightmost = column;
+            if (row < top) top = row;
+            if (row > bottom) bottom = row;
         }
-        // An edge is drawn when both its ends could be projected (one
-        // behind the craft, or far off to the side, drops it).
+        // All of it beyond one edge, or behind.
+        if (all != 0 || left > rightmost || !AddCells(left, top, rightmost, bottom))
+            return;
+
+        // An edge with an end behind the craft is dropped.
         uint edge = Shapes.FirstEdge[shape];
         uint end = edge + Shapes.EdgeCount[shape];
         for (; edge < end; edge++)
         {
             uint a = Shapes.EA[edge], b = Shapes.EB[edge];
-            if (vertexShown_[a] && vertexShown_[b])
-                AddClipped(vertexX_[a], vertexY_[a], vertexX_[b], vertexY_[b]);
+            uint codeA = vertexCode_[a], codeB = vertexCode_[b];
+            if ((codeA | codeB) == 0)
+                C64.Screen.DrawLine((ulong)vertexX_[a], (ulong)vertexY_[a], (ulong)vertexX_[b], (ulong)vertexY_[b]);
+            else if (((codeA | codeB) & Behind) == 0 && (codeA & codeB) == 0)
+            {
+                Clip.X0 = vertexX_[a];
+                Clip.Y0 = vertexY_[a];
+                Clip.X1 = vertexX_[b];
+                Clip.Y1 = vertexY_[b];
+                if (Clip.Line())
+                    C64.Screen.DrawLine((ulong)Clip.X0, (ulong)Clip.Y0, (ulong)Clip.X1, (ulong)Clip.Y1);
+            }
         }
     }
 
-    // k steps (negative: the other way) from the table.
-    static long Steps(int k, long[] table)
+    // The sums are in 256ths: 4 / 128 of cos is 8 of them.
+    static void BuildSteps()
     {
-        if (k >= 0)
-            return table[k];
-        return -table[-k];
+        stepsYaw_ = Flight.Yaw;
+        long cos = (long)Trig.Cos(stepsYaw_) << 3, sin = (long)Trig.Sin(stepsYaw_) << 3;
+        long cosSum = 0, sinSum = 0;
+        for (uint k = 0; k <= Middle; k++)
+        {
+            int c = (int)(cosSum >> 8), s = (int)(sinSum >> 8);
+            cosSteps_[Middle + k] = c;
+            cosSteps_[Middle - k] = -c;
+            sinSteps_[Middle + k] = s;
+            sinSteps_[Middle - k] = -s;
+            cosSum += cos;
+            sinSum += sin;
+        }
     }
 
-    static void AddClipped(long x0, long y0, long x1, long y1)
+    // Records the cells from one column to another, and from one row of
+    // pixels to another.
+    static bool AddCells(uint left, uint top, uint right, uint bottom)
     {
-        Clip.X0 = x0;
-        Clip.Y0 = y0;
-        Clip.X1 = x1;
-        Clip.Y1 = y1;
-        if (Clip.Line())
-            LineList.Add((ulong)Clip.X0, (uint)Clip.Y0, (ulong)Clip.X1, (uint)Clip.Y1);
+        top >>= 3;
+        return EraseList.Add(left, top, right + 1 - left, (bottom >> 3) + 1 - top);
     }
 }

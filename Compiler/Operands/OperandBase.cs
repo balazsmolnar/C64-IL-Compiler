@@ -201,7 +201,8 @@ class OpCall : OpBase
     {
         "Sprite_set_DataBlock", "Sprite_set_X", "Sprite_set_Y", "Sprite_set_Visible", "Sprite_set_Color",
         "SpriteCollection_set_VisibleMask",
-        "Screen_SetChar", "Screen_Write",
+        "Screen_SetChar", "Screen_Write", "Screen_ClearCells",
+        "FixedPoint_Scale256", "FixedPoint_Scale128",
         "C64_CopyMemory", "C64_FillMemory", "C64_GetMemory", "C64_Delay", "C64_IsKeyPressed",
         "Sound_PlayEffectReg2",
     };

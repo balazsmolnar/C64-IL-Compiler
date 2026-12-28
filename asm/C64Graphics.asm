@@ -28,6 +28,7 @@ Flag_Screen_DoubleBuffered = 0
 Flag_Screen_SetBitmapColors = 0
 Flag_Screen_WaitForVBlank = 0
 Flag_Screen_ClearBitmap = 0
+Flag_Screen_ClearCells = 0
 Flag_Screen_DrawBitmap = 0
 Flag_Screen_DrawImage = 0
 Flag_Screen_SetCellColors = 0
@@ -184,7 +185,7 @@ graphics_multicolor_active .byte 0
 ; never needs, so a program using ONLY DrawBitmap doesn't pay for
 ; SetPixel's own code.
 ; ===========================================================================
-.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap
+.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_ClearCells
 
 ; Bitmap memory is organized in 8x8 cells (8 consecutive scanline bytes per
 ; cell, cells in the same row-major 40x25 order as the text screen/
@@ -447,6 +448,107 @@ Screen_ClearBitmap:
     adc graphics_draw_delta       ; 0 = buffer 0, else buffer 1's page offset
 .endif
     jsr Graphics_ClearBitmap
+    #stack_return_to_saved_address zp_tmp1_low
+.endif
+
+; Screen.ClearCells(column, row, width, height): clears a rectangle of 8x8
+; cells of the current draw target. Like Graphics_ClearBitmap, stores to
+; patched absolute addresses: one per cell row, the last `height` of 25, all
+; covered by the same Y (so 5 cycles a byte, and a few more a pass). A
+; rectangle wider than 31 cells (Y counts its bytes) goes in two parts.
+.if Flag_Screen_ClearCells
+clearcells_offset = zp_gfx_x_low        ; column * 8 - 1 (Y counts down to 1)
+clearcells_width  = zp_gfx_endx_low     ; cells left to do
+clearcells_height = zp_gfx_dy
+clearcells_row    = zp_gfx_y
+
+Screen_ClearCells:
+    sta clearcells_height           ; last argument byte: in A (OpCall.ArgInARoutines)
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_int clearcells_width
+    #stack_pull_int clearcells_row
+    #stack_pull_int_a               ; the column
+    ldx #0
+    stx clearcells_offset+1
+    asl
+    asl
+    asl
+    rol clearcells_offset+1
+    sec
+    sbc #1
+    sta clearcells_offset
+    bcs +
+    dec clearcells_offset+1
++   lda clearcells_height
+    beq Graphics_ClearCells_Done
+    asl
+    adc clearcells_height           ; (the asl left the carry clear)
+    eor #$FF
+    sec
+    adc #75                         ; the first store used: 3 * (25 - height)
+    sta clearcells_height
+    clc
+    adc #<Graphics_ClearCells_Store
+    sta Graphics_ClearCells_Enter+1
+    lda #>Graphics_ClearCells_Store
+    adc #0
+    sta Graphics_ClearCells_Enter+2
+
+Graphics_ClearCells_Part:
+    lda clearcells_width
+    beq Graphics_ClearCells_Done
+    ldx clearcells_height
+    ldy clearcells_row
+Graphics_ClearCells_Patch:
+    clc
+    lda bitmap_cellrow_low,y
+    adc clearcells_offset
+    sta Graphics_ClearCells_Store+1,x
+    lda bitmap_cellrow_high,y
+    adc clearcells_offset+1
+.if GRAPHICS_DOUBLE_BUFFER
+    clc
+    adc graphics_draw_delta
+.endif
+    sta Graphics_ClearCells_Store+2,x
+    iny
+    inx
+    inx
+    inx
+    cpx #75
+    bne Graphics_ClearCells_Patch
+
+    lda clearcells_width            ; at most 31 cells now, the rest later
+    cmp #32
+    bcc +
+    lda #31
++   sta zp_gfx_mask
+    asl
+    asl
+    asl
+    tay
+    lda #0
+Graphics_ClearCells_Enter:
+    jmp Graphics_ClearCells_Store   ; patched: the first store used
+Graphics_ClearCells_Store:
+    .rept 25
+    sta Graphics_Bitmap,y
+    .next
+    dey
+    bne Graphics_ClearCells_Enter
+
+    lda clearcells_width
+    sec
+    sbc zp_gfx_mask
+    sta clearcells_width
+    clc
+    lda clearcells_offset
+    adc #248
+    sta clearcells_offset
+    bcc Graphics_ClearCells_Part
+    inc clearcells_offset+1
+    bcs Graphics_ClearCells_Part
+Graphics_ClearCells_Done:
     #stack_return_to_saved_address zp_tmp1_low
 .endif
 

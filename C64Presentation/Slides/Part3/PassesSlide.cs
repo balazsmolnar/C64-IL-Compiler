@@ -12,14 +12,14 @@ namespace C64Presentation.Slides.Part3;
 static class PassesSlide
 {
     const string K = Theme.Kw, T = Theme.Ty, C = Theme.Com;
-    const uint Naive = 65, Frames = 50, Fused = 24, Tos = 22;     // the loop's bytes after each step
+    const uint Naive = 70, Frames = 55, Fused = 26, Tos = 24;     // the loop's bytes after each step
     const uint First = 10, Pitch = 3;                             // under a 2-line panel; bar, code, a blank row
 
     public static Slide Create() => new SimpleSlide
     {
         Elements =
         [
-            new Title { Text = "65 bytes to 22" },
+            new Title { Text = "70 bytes to 24" },
             new CodeBlock
             {
                 X = Theme.Left, Y = Theme.BodyTop,
@@ -45,7 +45,7 @@ sealed class PassRow : SlideElement
 {
     const uint BarColumn = Theme.Left + 11;     // the names before it: 10 cells and a gap
     const ulong BarX = BarColumn * Theme.CellPixels;
-    const uint PixelsPerByte = 2;               // 65 B: 130 px (a uint is 8 bits), its count inside the margin
+    const uint PixelsPerByte = 2;               // 70 B: 140 px (a uint is 8 bits), its count inside the margin
     const ulong CountGap = 6;                   // past the bar's last pixel, so the count clears its cell
 
     public uint Row { get; init; }

@@ -12,7 +12,7 @@ static class HardPartsSlide
     {
         Elements =
         [
-            new SectionElement { Title = "The hard parts", Subtitle = "A garbage collector, on a 6502", Icon = C64Address.FromLabel("img_SecChip") },
+            new SectionElement { Title = "The hard part", Subtitle = "A garbage collector, on a 6502", Icon = C64Address.FromLabel("img_SecChip") },
         ]
     };
 }

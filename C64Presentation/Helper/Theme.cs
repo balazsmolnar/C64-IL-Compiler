@@ -28,7 +28,7 @@ namespace C64Presentation.Helper;
 //
 //   rows 1-2    title (Title font, 16 px)          Master.Content
 //   row  3      accent rule
-//   rows 5-20   body                               BodyTop .. BodyBottom-1
+//   rows 5-21   body                               BodyTop .. BodyBottom-1
 //   row  23     footer: deck title, "n / total"
 //   row  24     progress bar
 //   columns 2-37 content (16 px margins); two columns: 2-18 and 21-37
@@ -79,7 +79,7 @@ static class Theme
     public const uint TitleRow = 1;
     public const uint RuleRow = 3;
     public const uint BodyTop = 5;
-    public const uint BodyBottom = 21;
+    public const uint BodyBottom = 22;
     public const uint FooterRow = 23;
     public const uint ProgressRow = 24;
     public const uint LeftColumn = Left;   // two-column layout

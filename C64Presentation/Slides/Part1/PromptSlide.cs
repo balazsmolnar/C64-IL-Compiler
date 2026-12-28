@@ -12,19 +12,21 @@ namespace C64Presentation.Slides;
 // fill the body rows 5-20 exactly.
 static class PromptSlide
 {
+    const uint BodyRows = 16;
+
     public static Slide Create() => new SimpleSlide
     {
         Elements =
         [
             new Title { Text = "Built by Opus 5.5" },
-            new Rule { X = Theme.Left, Y = Theme.BodyTop, Length = Theme.BodyBottom - Theme.BodyTop, Vertical = true, Color = Theme.Accent },
+            new Rule { X = Theme.Left, Y = Theme.BodyTop, Length = BodyRows, Vertical = true, Color = Theme.Accent },
             new Quote
             {
                 Lines =
                 [
                     "I want you to build Catacombs at the level of cutting-edge",
                     "C64 games. It should be utterly perfect and visually",
-                    "beautiful, with every single thing done at AAA quality, from",
+                    $"{Theme.Hi}beautiful, with every single thing done at AAA quality,{Theme.Off}from",
                     "textures to anything you can think of. You can modify the",
                     "compiler as you see fit, but those modifications must be",
                     "generic improvements.",
@@ -33,10 +35,10 @@ static class PromptSlide
                     "individually, so that the game is utterly perfect. You should",
                     "/loop on each item and have a separate sub-agent check it",
                     "visually to ensure it looks triple-A. That sub-agent should be",
-                    "a really harsh critic, and if it doesn't look triple-A, it should",
+                    $"{Theme.Hi}a really harsh critic,{Theme.Off}and if it doesn't look triple-A, it should",
                     "keep going.",
                     "",
-                    "Don't stop until each sub-agent is utterly wowed by the",
+                    $"{Theme.Hi}Don't stop until each sub-agent is utterly wowed{Theme.Off}by the",
                     "quality. /loop until it's utterly perfect. Fan out sub-agents.",
                 ],
             },
@@ -44,7 +46,7 @@ static class PromptSlide
     };
 }
 
-// White body text, one line a row from the top of the body, from the cell
+// Body text (what matters most in Theme.Hi, from the start of a line), one line a row from the top of the body, from the cell
 // after the quote bar; an empty line is a gap and a build step (the next
 // paragraph comes on the next press). One element for the whole quote: an
 // element's Draw is virtual, so it gets no static frame, and each one costs.
@@ -60,7 +62,7 @@ sealed class Quote : SlideElement
             if (line.Length == 0)
                 Deck.Step();
             else
-                Text.Draw(Screen.Px(Theme.Left + 1), row, line, Theme.Heading);
+                Text.Draw(Screen.Px(Theme.Left + 1), row, line, Theme.Body);
             row++;
         }
     }

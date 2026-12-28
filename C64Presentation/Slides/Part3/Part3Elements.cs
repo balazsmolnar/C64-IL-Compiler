@@ -58,25 +58,6 @@ sealed class GroupHeader : SlideElement
     }
 }
 
-// A 1 px Grey2 rule across some cells, near the bottom of a cell row: the
-// top edge of a stat tile (the table header look).
-sealed class HairRule : SlideElement
-{
-    public uint X { get; init; }
-    public uint Y { get; init; }
-    public uint Width { get; init; }
-    public bool Wait { get; init; }
-
-    public override void Draw()
-    {
-        if (Wait)
-            Deck.Step();
-        Deck.Paint(X, Y, Width, 1, Theme.Muted, Theme.Background);
-        ulong y = Screen.Px(Y) + 5;
-        Screen.Line(Screen.Px(X), y, Screen.Px(X + Width) - 1, y);
-    }
-}
-
 // A 1 px line under some characters of a code line (cells keep their
 // colour): marks values in code without recolouring them.
 sealed class CodeUnderline : SlideElement

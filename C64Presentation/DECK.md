@@ -49,16 +49,16 @@ something, they don't just label.
 | 5 | How it works | Roslyn does half | diagram | 0:45 |
 | 6 | How it works | It starts as C# | code | 0:30 |
 | 7 | How it works | One macro per IL | code (build) | 0:45 |
-| 8 | How it works | 50 bytes of 6502 | code (build) | 0:35 |
-| 9 | How it works | 22 bytes of 6502 | code (build) | 0:30 |
-| 10 | How it works | 65 bytes to 22 | chart + code (build) | 0:50 |
+| 8 | How it works | 55 bytes of 6502 | code (build) | 0:35 |
+| 9 | How it works | 24 bytes of 6502 | code (build) | 0:30 |
+| 10 | How it works | 70 bytes to 24 | chart + code (build) | 0:50 |
 | 11 | How it works | (the C64 boot screen) | text screen | 0:45 |
 | 12 | Built with this | Built with this | full-bleed + split | 0:35 |
 | 13 | Built with this | Built by Opus 5.5 | quote (build) | 0:30 |
-| 14 | Hard parts | The hard parts | section | 0:10 |
+| 14 | Hard parts | The hard part | section | 0:10 |
 | 15 | Hard parts | GC without a scan | diagram (animated) | 0:45 |
 | 16 | Small and fast | Small and fast | section + 2 numbers | 0:30 |
-| 17 | Small and fast | 1983 vs C#: 1.6x | picture + split + chart | 0:35 |
+| 17 | Small and fast | 1983 vs C#: 1.5x | picture + split + chart | 0:35 |
 | 18 | Testing | Tests run on 6502 | code | 0:40 |
 | 19 | Testing | PostSharp swaps it | diagram | 0:50 |
 | 20 | Testing | Debug C# on a C64 | diagram | 0:45 |
@@ -81,8 +81,8 @@ checks are kept for that.
 The story: a hook (this slide is a C# program), what you can and cannot
 write, how it works (one loop followed from C# to a running C64), what was
 built with it (Catacombs), the hard part (a GC on a 6502), the
-optimization payoff (the loop goes from 65 bytes to 22, one measured pass
-at a time; a game gets a quarter smaller; the port is still 1.6x the 1983
+optimization payoff (the loop goes from 70 bytes to 24, one measured pass
+at a time; a game gets 42% smaller; the port is still 1.5x the 1983
 original), proof (tests that run on an emulated
 6502), and a callback to slide one that ends on the deck's BYTES FREE.
 
@@ -245,19 +245,23 @@ try, throw, LINQ
 - **Visual:** "WORKS" heading in light green, "COMPILE ERROR" in light
   red, each with a 1 px rule of its colour under it; thin vertical rule
   between the columns, from the headings to the right column's last item. Interpolation is written out in words: the deck
-  fonts have no `"` glyph. Below both columns, one
-  line in the secondary colour:
+  fonts have no `"` glyph. Below both columns, a
+  real error in the code face, light red, its hint light green (rows 18-20):
 
-```screen
-Every error has a code and a hint
+```code
+Game.cs(7): error C64003: A local variable of
+type 'double' is not supported.
+hint: Use float, the C64's native 5-byte format.
 ```
 
 - **Build:** on entry the headings. Press 1: left column. Press 2: right
-  column. Press 3: the bottom line.
+  column. Press 3: the error.
 - **Say:** "You get classes with virtual methods, arrays, strings, floats
   and a garbage collector. You don't get generics, interfaces, structs
   or exceptions. The compiler tells you so with an error and a hint,
   never by producing wrong code."
+  (The error: the compiler's output for `double half = angle / 2;` on line 7
+  of a `Game.cs`, without its trailing "(in Program.Main)".)
   ("constructor logic" was dropped from the right column once constructor
   support landed: slide 3's primary constructor compiles.)
 - **Sources:** works: `Compiler/Diagnostics.cs` ("Only your own code,
@@ -284,12 +288,12 @@ Every error has a code and a hint
 - **On screen:** only the labels of the diagram. Box labels: `C#`,
   `IL .dll`, `.asm`, `.prg`, `VICE`, `C64`. Arrow labels (small text):
   `dotnet build`, `Compiler.exe`, `64tass`. Caption under `Compiler.exe`:
-  `52 passes`.
+  `54 passes`.
 - **Visual (as built):** a snake on three slots (box columns 2, 16 and
   31, boxes 7 cells wide and 3 high, arrows with the label above). Row A
   (rows 6-8): box "C#", arrow "dotnet build", box "IL .dll", both
   violet (.NET: Roslyn's half); then the arrow "Compiler.exe" runs over
-  the empty third slot and turns down, with "52 passes" under its label in
+  the empty third slot and turns down, with "54 passes" under its label in
   the accent colour. Row B (rows 12-14), right to left: box ".asm", arrow
   "64tass", box ".prg", both cyan (our half). Under .prg, two short
   arrows to two small boxes side by side, "VICE" and "C64" (yellow: where
@@ -297,18 +301,18 @@ Every error has a code and a hint
   this project) rather than the first draft's light green for .asm. The
   halves are labelled: a 1 px violet rule under C# and IL with `Roslyn`
   under it (built with press 1), and a cyan rule under the compiler
-  arrow's span with `ours: 52 passes` under it (press 2), in place of a
-  separate `52 passes` caption.
+  arrow's span with `ours: 54 passes` under it (press 2), in place of a
+  separate `54 passes` caption.
 - **Build:** on entry the C# box. Press 1: arrow + IL box (Roslyn's half).
-  Press 2: arrow + "52 passes" + .asm box. Press 3: arrow + .prg box.
+  Press 2: arrow + "54 passes" + .asm box. Press 3: arrow + .prg box.
   Press 4: VICE and C64 boxes.
 - **Say:** "Roslyn does the C# half for free. Our compiler only ever sees
-  IL: 52 passes read it, model it, rewrite it until nothing changes, and
+  IL: 54 passes read it, model it, rewrite it until nothing changes, and
   write 64tass assembly that becomes a .prg for VICE or the real machine."
 - **Sources:** CLAUDE.md ("What this is", "Build & run");
-  `tools/compile-and-assemble.bat`. 52 = `new IL...` pass constructions in
-  `Compiler/Program.cs` (`grep -oE "new IL\w+\("`; 46 at `5216d06`, 52
-  with `ILMethodLoopEntryOptimizer`).
+  `tools/compile-and-assemble.bat`. 54 = `new IL...` pass constructions in
+  `Compiler/Program.cs` (`grep -oE "new IL\w+\("`; 46 at `5216d06`, 54
+  at `3607965`).
   Rewriting to a fixpoint: comment in `Compiler/Program.cs` above
   `ILFieldIncrementOptimizer` ("the optimizer set below runs to a fixpoint
   (see ILCodePass)").
@@ -317,7 +321,7 @@ Every error has a code and a hint
 
 Six slides follow one ten-line loop from C# to a C64 screen: its source,
 the IL and the macro for each instruction, the whole loop in 6502 as one
-macro per instruction (50 bytes) and as the compiler writes it (22), the
+macro per instruction (55 bytes) and as the compiler writes it (24), the
 passes between the two, and the program running. `i++` is boxed on slides
 7-9 (the deck's highlight, black on yellow: a line box would need an empty
 row above and below it, and slide 7's 13-line panel has none to spare).
@@ -340,8 +344,9 @@ for (int i = 0; i < 10; i++)
     Console.WriteLine("Hello from C#");
 ```
 
-- **Build:** on entry the code. Press 1: two bullets, `Roslyn: 13 IL
-  instructions` and `Ours: from there to a C64`.
+- **On screen (three stat tiles, row 12):** `2` lines of C#, `13` IL
+  instructions (cyan), `?` bytes of 6502 (yellow; slides 8 and 9 answer it).
+- **Build:** on entry the code and the first tile. Presses 1-2: the others.
 - **Say:** "Here is the program we will follow all the way down: a loop
   that prints a line ten times. Console.WriteLine is one of the few .NET
   calls the compiler maps itself, to the C64's own print routine. Roslyn
@@ -391,112 +396,117 @@ ret             #sf_exit 0, []
   promotion to zero page (`zp_local0`) and static frames (`#sf_exit`) are
   already on; this is the default build before the peephole optimizers.
 
-### Slide 8 — 50 bytes of 6502
+### Slide 8 — 55 bytes of 6502
 
 - **Layout:** code (hi-res): one panel, the loop's 6502 in three columns
-  (up to `WriteLine`, `i++`, the test), at characters 0, 24 and 36 (cells
-  3, 21, 30).
-- **Title:** `50 bytes of 6502` (16)
-- **On screen (code, 12 rows):**
+  (up to `WriteLine`, `i++`, the test), at cells 3, 20 and 27.
+- **Title:** `55 bytes of 6502` (16)
+- **On screen (code, 13 rows):**
 
 ```code
-lda #0                   lda $53     TEST:
-pha                      pha         lda $53
-pla                      lda #1      pha
-sta $53                  pha         lda #10
-jmp TEST                 pla         pha
-LOOP:                    sta $32     pla
-lda #>STR                pla         sta $30
-pha                      clc         pla
-lda #<STR                adc $32     cmp $30
-pha                      pha         bmi LOOP
-jsr Console_WriteLine    pla         rts
-                         sta $53
+lda #0                   lda $53   TEST: lda $53
+pha                      pha       pha
+pla                      lda #1    lda #10
+sta $53                  pha       pha
+jmp TEST                 pla       pla
+LOOP: lda #>STR          sta $32   sta $30
+pha                      pla       pla
+lda #<STR                clc       sec
+pha                      adc $32   sbc $30
+jsr Console_WriteLine    pha       bvc +
+                         pla       eor #$80
+                         sta $53   + bmi LOOP
+                                   rts
 ```
 
 - **On screen (under the panel, accent):** `i++: 4 macros, 12
   instructions, 17 bytes`
 - **Build:** on entry the code and the line. Press 1: the middle column
-  (`i++`) boxed, cells 20-27.
+  (`i++`) boxed, cells 19-25.
 - **Say:** "And a macro is just 6502. Here's the whole loop, one macro per
-  IL instruction: fifty bytes. i++ is this column: twelve instructions,
+  IL instruction: fifty-five bytes. i++ is this column: twelve instructions,
   seventeen bytes, mostly pushing a value and pulling it straight back."
 - **Sources:** the 64tass listing of snippet S3 with the optimizers and
-  TopOfStackInA off (see "Measurements"): `$1314-$1345`, 50 bytes;
-  `$1326-$1336` is i++, 17 bytes.
+  TopOfStackInA off (see "Measurements"): `$1314-$134A`, 55 bytes;
+  `$1326-$1336` is i++, 17 bytes. The test's `sec` to `eor #$80` (five
+  bytes more than the `cmp` that was here before) makes the signed
+  comparison right over the whole range of an `int`.
 
-### Slide 9 — 22 bytes of 6502
+### Slide 9 — 24 bytes of 6502
 
 - **Layout:** as slide 8, the same three columns.
-- **Title:** `22 bytes of 6502` (16)
-- **On screen (code, 9 rows):**
+- **Title:** `24 bytes of 6502` (16)
+- **On screen (code, 7 rows):**
 
 ```code
-lda #0                   inc $53     TEST:
-sta $53                              lda $53
-LOOP:                                cmp #10
-lda #>STR                            bmi LOOP
-pha                                  rts
-lda #<STR
+lda #0                   inc $53   TEST: lda $53
+sta $53                            eor #$80
+LOOP: lda #>STR                    cmp #$8A
+pha                                bcc LOOP
+lda #<STR                          rts
 pha
 jsr Console_WriteLine
 ```
 
-- **On screen (under the panel, accent):** `i++: one inc, 2 bytes`
-- **Build:** on entry the code and the line. Press 1: `inc $53` boxed.
+- **On screen (two stat tiles, row 16):** `55 -> 24` bytes for the loop,
+  `17 -> 2` bytes for i++: one inc. The panel is only as tall as its code.
+- **Build:** on entry the code. Press 1: `inc $53` boxed. Press 2: the tiles.
 - **Say:** "And this is what the compiler really writes. i++ is one inc.
   The comparison with ten doesn't touch the stack, and i starts below
   ten, so there is no jump to the test on the way in. Same loop,
-  twenty-two bytes: less than half."
+  twenty-four bytes: less than half." (If asked about `eor #$80`: an int is
+  -128 to 127, and flipping the top bit of both sides makes one unsigned
+  `cmp` right for all of them.)
 - **Sources:** the 64tass listing of the default build of snippet S3:
-  `$1314-$1329`, 22 bytes.
+  `$1314-$132B`, 24 bytes.
 
-### Slide 10 — 65 bytes to 22
+### Slide 10 — 70 bytes to 24
 
 - **Layout:** chart + code (hi-res): the loop's C# in a code panel (rows
   5-8), then four steps on rows 10, 13, 16 and 19, one `PassRow` each.
-- **Title:** `65 bytes to 22` (14)
+- **Title:** `70 bytes to 24` (14)
 - **On screen:**
 
 ```screen
-One macro per IL   65 B
+One macro per IL   70 B
 lda localsStack-1,y ; i
-+ Static frames    50 B -15
++ Static frames    55 B -15
 lda $53 ; i: a zero-page byte
-+ Fused macros     24 B -26
++ Fused macros     26 B -29
 inc $53 ; i++: was 17 B
-+ Stack top in A   22 B -2
++ Stack top in A   24 B -2
 ; pha, pla before cmp: gone
 ```
 
 - **Visual (as built):** each step: the pass name in white (cells 2-11;
   `+`: each pass comes on top of the ones above), a bar 6 px high from
-  cell 13 at 2 px a byte (65 B = 130 px), the byte count after the bar in
+  cell 13 at 2 px a byte (70 B = 140 px), the byte count after the bar in
   white and the saving in cyan, both built from the numbers; under the
   bar the 6502 it changed in the code face, white, its comment Grey3.
   Bars Grey3, the result's cyan.
-- **Build:** on entry the code and step 1 (65 B). Presses 1-3: one pass
+- **Build:** on entry the code and step 1 (70 B). Presses 1-3: one pass
   each: its name fades in, its bar grows from the left, its count and
   saving appear as the bar stops, then its code line fades in.
 - **Say:** "Here is the same loop with the compiler's passes switched on
   one at a time; every number is measured, the same compiler with the
   other passes off. One macro per IL instruction, with i on the locals
-  stack: 65 bytes. Static frames give i a fixed byte in zero page: 50,
+  stack: 70 bytes. Static frames give i a fixed byte in zero page: 55,
   the code of slides 7 and 8. The optimizer then fuses macros it
   knows: push i, push one, add, store i is one inc; comparing with a
   constant needs no stack; i starts at zero, so the jump to the test
-  goes: 24. And top of stack in A keeps the value in the accumulator:
-  22. Close to what you would write by hand."
+  goes: 26. And top of stack in A keeps the value in the accumulator:
+  24. Close to what you would write by hand."
 - **Sources:** snippet S3 compiled by a scratch copy of the compiler that
-  can switch passes off (see "Measurements"): 65 with static frames off
-  (`C64_STATIC_FRAMES=0`) and the fusing optimizers and TopOfStackInA
-  off; 50 with static frames on; 24 with the optimizers on too
-  (TopOfStackInA still off); 22 the default build. The code lines are
-  from the same listings: 65 B reads i as `lda localsStack-1+0,y` (after
-  `ldy stackPointer`) and ends with `jmp Method_Leave_1`; 50 B as `lda
-  zp_local0` ($53); 24 B has `inc zp_local0` for i++ (17 bytes before,
-  slide 8), no `jmp` into the test, and `cmp #10` with a `pha`/`pla`
-  before it; 22 B is the default build, `Program_Main` = `$1314-$1329`.
+  can switch passes off (see "Measurements"): 70 with static frames off
+  (`C64_STATIC_FRAMES=0`) and local promotion, the fusing optimizers and
+  TopOfStackInA off; 55 with static frames on; 26 with the optimizers on
+  too (TopOfStackInA still off); 24 the default build. The code lines are
+  from the same listings: 70 B reads i as `lda localsStack-1+0,y` (after
+  `ldy stackPointer`) and ends with `jmp Method_Leave_1`; 55 B as `lda
+  zp_local0` ($53); 26 B has `inc zp_local0` for i++ (17 bytes before,
+  slide 8), no `jmp` into the test, and `eor #$80` / `cmp #$8a` with a
+  `pha`/`pla` before it; 24 B is the default build, `Program_Main` =
+  `$1314-$132B`.
 
 ### Slide 11 — (the C64 boot screen)
 
@@ -549,8 +559,8 @@ READY.
 - **On screen (rows 22 and 24):**
 
 ```screen
-Catacombs: 3,477 lines of C#
-61 rooms, 10,478 bytes still free
+Catacombs: 4,621 lines of C#
+61 rooms, 6,440 bytes still free
 ```
 
 - **Visual:** the whole of A1 (Catacombs room with the skeleton guardian,
@@ -572,17 +582,18 @@ Catacombs: 3,477 lines of C#
   crawler. Every line of game logic is C#, and this very screen shows one
   of its tricks: the room is multicolour, the text below it hi-res,
   switched by a raster interrupt, which is one C# call."
-- **Sources:** 3,477: `wc -l Catacombs/*.cs` at `5216d06`. 61 rooms: floor
+- **Sources:** 4,621: `wc -l Catacombs/*.cs` at `3607965`. 61 rooms: floor
   cells in `Catacombs/Maze.cs` `Grid` (12x12, nonzero = floor), counted.
-  10,478: Catacombs/TECH.md ("10,478 bytes ($A312-$CBFF) are left for more
-  code, assets and the heap"). Game logic is C#: Catacombs/AAA-BRIEF.md
+  6,440: `$CC00` - the heap's start (`heap` = `$B2D8` in the labels of a
+  build at `3607965`), the quantity Catacombs/TECH.md describes under
+  "Free memory". Game logic is C#: Catacombs/AAA-BRIEF.md
   ("Gameplay state lives in C#"); its `RawAssembly` blocks hold only data
   tables, checked at `5216d06`. The split: Catacombs/TECH.md ("Raster
   split", `SetSplit(21, ScreenMode.Bitmap)`, "Keep the first pixel line
   of the lower part ... empty"). Picture: `art/ART.md` (A1 from
   `MONSTERROOM_12.png`).
 
-## 5. The hard parts
+## 5. The hard part
 
 ### Slide 13 — Built by Opus 5.5
 
@@ -613,6 +624,9 @@ until it's utterly perfect. Fan out sub-agents.
 
 - **Build:** on entry the first paragraph; presses 1 and 2: the second and
   the third.
+- **Emphasis:** body grey, with `beautiful, with every single thing done at
+  AAA quality`, `a really harsh critic` and `Don't stop until each sub-agent
+  is utterly wowed` in cyan.
 - **As built:** `Slides/Part1/PromptSlide.cs`, one `Quote` element for all
   the lines (an empty line is a gap and a build step): every element's
   `Draw` is virtual, so it gets no static frame and each element costs; the
@@ -623,10 +637,10 @@ until it's utterly perfect. Fan out sub-agents.
 - **Sources:** the prompt as the user gave it (grammar corrected at the
   user's request).
 
-### Slide 14 — The hard parts
+### Slide 14 — The hard part
 
 - **Layout:** section (hi-res).
-- **Title:** `The hard parts` (14)
+- **Title:** `The hard part` (13)
 - **On screen:**
 
 ```screen
@@ -698,45 +712,45 @@ A garbage collector, on a 6502
 
 ```screen
 Pay only for what you use
-The loop: 65 bytes -> 22
-Hunchback: -24%, same C#
+70 -> 24  bytes, the loop
+-42%      game, same C#
++30%      3D fps, same C#
 ```
 
 - **Visual (as built):** the section master: the chart icon (6x6 cells,
   rows 3-8) on the content's left edge, the title in the 32 px face (rows
-  10-13). Line 1 is the subtitle (row 15); `.weak Flag_X` (the asm
-  mechanism that links a routine only when used) under it in the code
-  face, Grey2 (row 17). Lines 2 and 3 are two stat tiles side by side
-  (cells 2-18 and 21-37): a 1 px Grey2 rule (row 18), a figure in the
-  16 px face on rows 19-20, `65 -> 22` (the "22" in the accent colour)
-  and `-24%` (accent), over a Grey3 caption on row 21, `bytes for the loop` and
-  `Hunchback, same C#`. So the tiles split each line into figure and
-  caption. (The master drew a section number, `06`, until this round: a
-  leftover of an old seven-section outline, it meant nothing in the
-  16-slide talk; the icon took its place over the title.)
-- **Build:** on entry line 1. Press 1: tile 1. Press 2: tile 2.
+  10-13), line 1 as the subtitle (row 15). Lines 2-4 are three stat tiles
+  side by side (`StatTile`, 11 cells each): a 1 px Grey2 rule (row 17), the
+  figure in the 16 px face (rows 18-19), a Grey3 caption (row 20).
+- **Build:** on entry line 1. Presses 1-3: a tile each.
 - **Say:** "One rule for every optimization and feature: a program that does
   not use it pays nothing. Within that rule the compiler got much tighter:
-  the loop went from 65 bytes to 22, and Hunchback, another full game, got
-  24% smaller with its C# unchanged."
+  the loop went from 70 bytes to 24, Hunchback, a full game, got 42%
+  smaller, and the demo's cube runs 30% more frames a second, both with
+  their C# unchanged."
 - **Sources:** CLAUDE.md ("Pay only for what you use", "`.weak Flag_X`",
-  "an unrelated change must leave its segment sizes identical"). 65 -> 22:
-  slide 10. -24%: measured Hunchback program bytes 36,847 at `1e1a44e` ->
-  28,157 at `5216d06` (-23.6%), source unchanged in between (the evidence
-  of the cut slide "Hunchback: -24%"). Both under "Measurements".
+  "an unrelated change must leave its segment sizes identical"). 70 -> 24:
+  slide 10. -42%: Hunchback's source of `1e1a44e`, program bytes 36,847
+  with that commit's compiler and library -> 21,257 with those of
+  `3607965` (-42.3%). (The game itself has changed since: `60ab6ef`,
+  `c344cfc`; so not slide 17's figure.) Both under "Measurements".
+  +30%: the rotating cube of `Demo` (`Demo/RotatingCube.cs`, unchanged since
+  `2750be7`), frames per second on a PAL C64 in VICE, from the jiffy clock at
+  every `SwapBuffers` over its first ten-second turn: 11.04 with the compiler
+  and library before `ecccf2a`, 14.40 at `3607965`.
 
 ## 7. Testing
 
-### Slide 17 — 1983 vs C#: 1.6x
+### Slide 17 — 1983 vs C#: 1.5x
 
 - **Layout:** picture + split (multicolour rows 0-14, hi-res below), as
   slide 12; no title row: the heading sits under the picture.
-- **Heading:** `1983 vs C#: 1.6x` (16), centred, 16 px face, rows 16-17.
+- **Heading:** `1983 vs C#: 1.5x` (16), centred, 16 px face, rows 16-17.
 - **On screen (the bars; `label | bar | bytes`, code and data together):**
 
 ```screen
 1983     [=========      ] 17,408
-C# port  [===============] 28,236
+C# port  [===============] 26,672
 ```
 
 - **Visual (as built,** `Slides/Part3/HunchbackSlide.cs`**):** a band of
@@ -745,7 +759,7 @@ C# port  [===============] 28,236
   `hunchback_thumb`): char rows 3-17, from the bell tower to the pits,
   without the score panel and the ground; a guard thrusts his pike up as
   Quasimodo runs past. Under the split the heading, then one pair of bars
-  from cell 10 on rows 19-20, 6 px high, scaled so the port (28,236) is
+  from cell 10 on rows 19 and 21, 6 px high, scaled so the port (26,672) is
   160 px; the original's bar Grey3, the port's cyan; labels Grey3 from
   cell 2, byte counts white after the bars. Column budget: label 7 | gap
   1 | bar 20 | count 6 = 34. An earlier version split code and data into
@@ -757,9 +771,9 @@ C# port  [===============] 28,236
   the bars.
 - **Say:** "Hunchback, Ocean's 1983 game, ported to C#.
   The original is hand-written 6502: 17 kilobytes, code and data. The C#
-  port: 28. Where does it go? Not the data: graphics, tables and text are
-  the same size (9,979 and 9,509). It's the code: two and a half times the
-  hand-written assembly (7,429 and 18,727). A stack
+  port: 27. Where does it go? Not the data: graphics, tables and text are
+  the same size (9,979 and 9,476). It's the code: well over twice the
+  hand-written assembly (7,429 and 17,196). A stack
   machine pushes everything, and a C# `ulong` is 16 bits where the
   original used a byte. Every optimization in this compiler chips away at
   that bar, and every one of them had to be proven correct, which brings
@@ -769,10 +783,10 @@ C# port  [===============] 28,236
   whose memory map fills $3C00-$7FFF = 17,408 bytes: the sections of
   Main.asm (code) 7,429, Memory.asm (sprites 3,968, characters 1,728,
   title screen 1,606, tables 1,907, text 766) 9,979. The port:
-  `Hunchback\measure.bat` (re-measured after the static frames moved to zero page and the C# review that made sprite frames table- and arithmetic-driven), the 64tass listing
+  `Hunchback\measure.bat` (re-measured at `3607965`), the 64tass listing
   (`prg\dump.asm`): bytes on `.` lines (instructions, runtime included)
-  18,727, on `>` lines (data, the 13-byte BASIC line included) 9,509;
-  28,236 in all, 1.62x 17,408, shown as 1.6x. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
+  17,196, on `>` lines (data, the 13-byte BASIC line included) 9,476;
+  26,672 in all, 1.53x 17,408, shown as 1.5x. The picture: `art/src/shots/HUNCHBACK_PITS_9.png`
   (the PITS scene build, see presentation_art.py).
 
 ### Slide 18 — Tests run on 6502
@@ -831,28 +845,27 @@ The body never runs as .NET
 
 ```screen
 1 Load prg/unittest.prg
-2 Method address -> $09FE
-3 Arguments -> $09E0
-4 Run from $1000
-5 $20: 0 pass, $FF fail, $FE fault
-6 Message at $2E/$2F, value at $2C
-Over 700 test cases, all on 6502
+2 Method -> $09FE, arguments -> $09E0
+3 Run from $1000
+4 $20: 0 pass, $FF fail, $FE fault
+5 Message at $2E/$2F, value at $2C
+Over 1,000 test cases, all on 6502
 ```
 
-  (Not "~730": `~` is the arrow glyph in the deck's fonts, and the count
-  keeps growing, 742 at `ee8ec86`.)
+  (Not "~1,040": `~` is the arrow glyph in the deck's fonts, and the count
+  keeps growing.)
 
 - **Visual (as built):** the steps as a timeline: each step's number in
   cyan on a thin Grey2 rail down the left margin, its text after it, one
   step every 2 rows. Each group has a Grey3 header row above it with a
   coloured dot: violet `RunInEmulatorAspect.OnInvoke` (row 5) over steps
-  1-4 (rows 6, 8, 10, 12), green `CopyResultFromEmulator` (row 15) over
-  steps 5-6 (rows 16, 18); headers and step texts start on column 4, a
-  cell clear of the rail. Line 7 on row 20 in the accent colour. (The
+  1-3 (rows 7, 9, 11), green `CopyResultFromEmulator` (row 14) over
+  steps 4-5 (rows 16, 18); headers and step texts start on column 4, a
+  cell clear of the rail. The last line on row 21 in the accent colour. (The
   integration cut the memory strip: the address chips and their dotted
   leaders, to fit memory; the addresses stay in the step texts.)
-- **Build:** on entry steps 1-2. Press 1: steps 3-4. Press 2: steps 5-6.
-  Press 3: line 7.
+- **Build:** on entry step 1. Press 1: steps 2-3. Press 2: steps 4-5.
+  Press 3: the last line.
 - **Say:** "PostSharp weaves an aspect into every test method at build
   time. It loads the compiled test program into SimpleEmulator, our
   own 6502 emulator, writes the method's address and arguments into
@@ -872,10 +885,11 @@ Over 700 test cases, all on 6502
   Assembly-wide weaving: `Test/assembly.cs` (`[assembly:
   RunInEmulatorAspect(AttributeTargetTypes = "Compiler.Test.*", ...)]`);
   PostSharp at build time: CLAUDE.md ("Running the full test suite").
-  Over 700: `[Test]`/`[TestCase]` attributes counted at `5216d06`: 595 in
-  `Test/`, 134 in `Test.Runtime/` (742 at `ee8ec86`). Two compiled test programs exist
-  (`prg/unittest.prg` for `Test/`, `prg/unittest_runtime.prg` for
-  `Test.Runtime/`, named by `[assembly: UnitTestProgram(...)]`, CLAUDE.md);
+  Over 1,000: the cases NUnit runs at `3607965`: 595 in `Test/`, 150 in
+  `Test.Runtime/`, 299 in `Test.Language/`, 1,044 in all. Three compiled
+  test programs exist (`prg/unittest.prg` for `Test/`,
+  `prg/unittest_runtime.prg` for `Test.Runtime/`,
+  `prg/unittest_language.prg` for `Test.Language/`, named by `[assembly: UnitTestProgram(...)]`, CLAUDE.md);
   the slide shows the first.
 
 ### Slide 20 — Debug C# on a C64
@@ -903,12 +917,14 @@ Registers and
 - **Visual:** left (cells 1-18, rows 4-21): a VS Code mock in the theme's
   greys. An editor panel (rows 4-13) with four real lines of
   `Demo/RotatingCube.cs` in the 8x8 font (each at most 18 columns):
-  `public void Step()`, `{`, `  BuildBasis();`, `  float bcx = cx_;`.
+  `public void Step()`, `{`, `  BuildBasis();`, `  long bcx = cx_;`.
   A red dot in the gutter and a yellow line highlight on
-  `float bcx = cx_;`. Below it a Variables panel (rows 15-21) listing, all at the top
+  `long bcx = cx_;`. Below it a Variables panel (rows 15-21) listing, all at the top
   level (the extension flattens `this`'s fields in, no `this` node):
-  `bcx`, `cx_`, `velX_`, `cosAy_`, values shown as grey dots (no invented
-  numbers). A small breadbox-blue square in the corner labelled `VICE`
+  `cx_` 10, `camZ_` 606, `velX_` 4, `angleY_` 1: the demo's own values the
+  second time it stops there (`Start()` sets angle 0, velX 4, zOffset 0 and
+  velZ 6; one step on, `cx_` = `SinY[1]` = 64 * sin 9 degrees = 10 and
+  `camZ_` = 600 + 6). A small breadbox-blue square in the corner labelled `VICE`
   with a thin line to the highlighted row (the stop). As built: the
   editor's caption is the file name, the `VICE` tag sits in that tab row,
   a light-blue elbow runs down the panel's right side to the stop line,
@@ -932,8 +948,8 @@ Registers and
   on a real VICE and stop at breakpoints in its C# source"; "Limits:
   locals are only resolved for the innermost method"). Launch configs:
   `.vscode/launch.json` ("Debug Demo on VICE", "Debug Hunchback on VICE",
-  type `c64vice`). The code lines: `Demo/RotatingCube.cs` lines 126, 127, 128 and 136
-  (the comment lines between them left out).
+  type `c64vice`). The code lines: `Demo/RotatingCube.cs` lines 176, 177, 178 and 187
+  (the lines between them left out).
   Commits: `57d05fe` (step-debugger for unit tests, CLI + VS Code DAP),
   `950600a` (object/array inspection, registers, disassembly), `a3ade3f`
   (watch, hover), `98c2604` (run a program on VICE from VS Code and stop
@@ -986,11 +1002,16 @@ github.com/balazsmolnar/C64-IL-Compiler
   not in zero page (the compiler's "Static frames: ..., N bytes", less the
   "M in zero page"), as in TECH.md's worked
   example. Write it without a comma, as the boot screen does. Report it
-  with the commit it was measured on. Slide 12's Catacombs figure (10,478)
+  with the commit it was measured on. Slide 12's Catacombs figure (6,440)
   is the same quantity ("left for more code, assets and the heap").
+- **As measured with the stat tiles and the real error on slide 4**, the
+  compiler of `3607965`: heap `$C4B2`: **1870 BYTES FREE** (2203 before
+  them). The whole deck runs through in the AUTO
+  scene without a fault; `heapPointer` - `heap`, sampled all through that
+  run, peaks at about 700 bytes.
 - **As measured with the prompt slide (13) added and
   `ILMethodLoopEntryOptimizer` in the compiler**: program end `$C7D0`,
-  + 56 + 26, heap `$C822`: **990 BYTES FREE** (951 before that pass,
+  + 56 + 26, heap `$C822`: 990 bytes free (951 before that pass,
   which dropped ten loop-entry jumps, 30 bytes; 983 before the footer
   read its two numbers into locals, `Helper/Master.cs`, 7 bytes). It fits because the
   under-I/O data (sprite frames, then the cover) now loads as far as it
@@ -1684,7 +1705,12 @@ Play the game, too
 Figures marked "measured" were taken for this storyboard; reproduce them
 like this (all paths literal, scratch under `.debug-tmp\`).
 
-- **Hunchback before/after (slide 14; was the cut slide 19).** HEAD `5216d06`: build
+- **Hunchback before/after (slide 16).** The source of `1e1a44e` in both.
+  Before: as below, 36,847. After: that commit's `Hunchback/` in a worktree
+  with `C64Lib/`, `asm/` and `Compiler/` of `3607965`: 13 + 2,292 + 5,760 +
+  13,192 = 21,257; it runs in VICE (title screen checked). Part of it is
+  dead code: 18 of its 97 methods are no longer compiled in.
+- **Hunchback, first two weeks (the cut slide "Hunchback: -24%").** HEAD `5216d06`: build
   `Hunchback\Hunchback.csproj`, run `Hunchback\measure.bat`, add the
   `Data:` lengths: 13 + 3,479 + 5,760 + 18,905 = 28,157. Before: `git
   archive 1e1a44e` into `.debug-tmp\old`, build its `Compiler` and
@@ -1746,38 +1772,38 @@ like this (all paths literal, scratch under `.debug-tmp\`).
   ```
 
   in `static void Main()`. Compiled with `Compiler.exe <dll> asm\hello
-  asm\hello.asm program` at the commit after `846768a`, assembled with
-  64tass `--list`: `Program_Main` = `$1314-$1329`, 22 bytes (25 before
-  `ILMethodLoopEntryOptimizer`). The
-  one-macro-per-instruction version: the same `Program.asm` with every
-  `; OPT` line put back in place of what replaced it (and the
-  TopOfStackInA lines dropped), assembled the same way: `$1314-$1345`,
-  50 bytes, i++ at `$1326-$1336` (17). The IL from the built dll. Run in
+  asm\hello.asm program` at `3607965`, assembled with
+  64tass `--list`: `Program_Main` = `$1314-$132B`, 24 bytes (22 before the
+  signed comparison was made right over the whole range of an `int`,
+  `8c37209`: `eor #$80`). The
+  one-macro-per-instruction version: the same with the optimizers and
+  TopOfStackInA below switched off: `$1314-$134A`, 55 bytes, i++ at `$1326-$1336` (17). The IL from the built dll. Run in
   VICE (`tools\vice-launch.ps1`, `tools\vice-capture.ps1`): the boot
   text, `LOAD"HELLO",8,1` ... `READY.`, ten `HELLO FROM C#`, `READY.`.
   Passes one at a time (slide 9): a scratch copy of `Compiler/` under
-  `.debug-tmp\CompilerSkip` (not checked in) reads `C64_SKIP`, a list of
+  `.debug-tmp\CompilerSkip2` (not checked in) reads `C64_SKIP`, a list of
   pass class names: `ILCodePass` drops those setup and optimizer passes,
-  `ILMethodEmitPass` skips `ConstBranchFusion.Apply` /
-  `TopOfStackInA.Apply` when named. `Program_Main`'s bytes = the string
+  `ILMethodEmitPass` skips `ConstBranchFusion`, `DirectOperands`,
+  `ResolvedObjects` and `TopOfStackInA` when named. `Program_Main`'s bytes = the string
   label after it minus `Program_Main`. Optimizers =
   `ILMethodIncOptimizer, ILMethodSetVariableOptimizer, ConstBranchFusion,
   ILMethodIntOperandFusionOptimizer, ILMethodCompareConstOptimizer,
   ILMethodBranchIfLessOptimizer, ILMethodBranchConstOptimizer,
-  ILMethodLoopEntryOptimizer`:
+  ILMethodLoopEntryOptimizer, DirectOperands, ResolvedObjects`:
 
   | static frames | optimizers | TopOfStackInA | bytes |
   |---|---|---|---|
-  | off | off | off | 65 |
-  | on | off | off | 50 |
-  | off | on | off | 31 |
-  | off | on | on | 29 |
-  | on | on | off | 24 |
-  | on | off | on | 42 |
-  | on | on | on | 22 (the default) |
+  | off | off | off | 70 (`ILMethodPromoteLocalsPass` off too; 62 with it) |
+  | on | off | off | 55 |
+  | off | on | off | 33 |
+  | off | on | on | 31 |
+  | on | on | off | 26 |
+  | on | off | on | 47 |
+  | on | on | on | 24 (the default) |
 
   With static frames on, `ILMethodPromoteLocalsPass` makes no difference
-  (i is in a zero-page frame either way).
+  (i is in a zero-page frame either way); with them off it would give i
+  its zero-page byte already in the first step, so it is off there.
 - **Snippet S2 (slide 3).** A C64Lib project (`LangVersion` latest):
 
   ```
@@ -1871,7 +1897,7 @@ image of the same size (line art compresses well: about 0.3-0.8 KB each).
 
 | ID | Slide | Size (cells) | Content |
 |---|---|---|---|
-| D1 | 5 Roslyn does half | 38x12 | 5 boxes in a snake + 2 small target boxes, labelled arrows, "52 passes" |
+| D1 | 5 Roslyn does half | 38x12 | 5 boxes in a snake + 2 small target boxes, labelled arrows, "54 passes" |
 | D2 | 7 Add costs 43 bytes | 30x11 | two vertical stacks, the Y pointer, the "pla, sta" arrow |
 | C5 | 12 43 bytes to 12 | 36x11 | 4 bars (172, 72, 56, 48 px), names, counts and a code line each |
 | D3 | cut: Our tests lied | 36x4 | strike-through on three numbers, replacement values |

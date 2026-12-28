@@ -48,7 +48,7 @@ and `art/ART.md` for the pictures.
 - **Grid** (`Theme`):
   - content columns 2-37;
   - title rows 1-2 and the accent rule on row 3;
-  - body rows 5-20;
+  - body rows 5-21;
   - footer row 23 and the progress bar on row 24;
   - two columns: 2-18 and 21-37.
 - **Transitions: fade through black.** The colours are saved at
@@ -163,7 +163,7 @@ B soon after the next slide comes up.
 
 ## Rules of thumb (hi-res)
 
-- Content slides keep row 21 (and 22) empty: `Master.Content` sets it,
+- Content slides keep row 22 empty: `Master.Content` sets it,
   and a scene build turns the border red when anything draws there
   (`Deck.CheckRows`, `[Conditional("SCENE")]`: not in the real deck). The
   same check turns it red when a slide draws before its fade-in while the

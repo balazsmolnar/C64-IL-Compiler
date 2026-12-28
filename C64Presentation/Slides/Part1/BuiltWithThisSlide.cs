@@ -56,8 +56,8 @@ sealed class BuiltWithThisSlide : Slide
         ];
         SlideElement[] facts =
         [
-            new TextElement { X = Facts, Y = Top, Text = "Catacombs: 3,477 lines of C#" },
-            new TextElement { X = Facts, Y = Bottom, Text = "61 rooms, 10,478 bytes still free" },
+            new TextElement { X = Facts, Y = Top, Text = "Catacombs: 4,621 lines of C#" },
+            new TextElement { X = Facts, Y = Bottom, Text = "61 rooms, 6,440 bytes still free" },
         ];
         Deck.Picture(C64Address.FromLabel("img_Room"), 0, 0, Split);
         foreach (var element in band)

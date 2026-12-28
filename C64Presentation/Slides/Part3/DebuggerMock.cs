@@ -6,7 +6,8 @@ namespace C64Presentation.Slides.Part3;
 
 // Slide 20 (DECK.md): a mock of the VS Code debugger, stopped in
 // Demo/RotatingCube.cs. The breakpoint dot sits in the editor's gutter, a
-// cell left free before the code.
+// cell left free before the code. The values are the demo's own, the second
+// time it stops there (RotatingCube.Start's, one step on).
 static class DebuggerMock
 {
     const uint EditorWidth = 19;
@@ -28,7 +29,7 @@ static class DebuggerMock
                     $"{Theme.Kw}public void{Theme.Pl}Step()",
                     "{",
                     "  BuildBasis();",
-                    $"{Theme.Kw}  float{Theme.Pl}bcx = cx_;",
+                    "  long bcx = cx_;",
                 ],
             },
             new TextElement { X = ChipColumn, Y = TabRow, Text = " VICE", Color = Theme.Heading },
@@ -42,20 +43,20 @@ static class DebuggerMock
                 Lines =
                 [
                     $"{Theme.Com}VARIABLES",
-                    $"bcx     {Theme.Com}...",
-                    $"cx_     {Theme.Com}...",
-                    $"velX_   {Theme.Com}...",
-                    $"cosAy_  {Theme.Com}...",
+                    $"cx_     {Theme.Str}10",
+                    $"camZ_   {Theme.Str}606",
+                    $"velX_   {Theme.Str}4",
+                    $"angleY_ {Theme.Str}1",
                 ],
             },
             new TextElement { X = Features, Y = 5, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Breakpoints on", Wait = true },
-            new TextElement { X = Features, Y = 7, Text = "  C# lines" },
-            new TextElement { X = Features, Y = 9, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}F10, F11, Shift+F11", Wait = true },
-            new TextElement { X = Features, Y = 11, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Locals, fields," },
-            new TextElement { X = Features, Y = 13, Text = "  arrays, hover", Wait = true },
-            new TextElement { X = Features, Y = 15, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Edit a value" },
-            new TextElement { X = Features, Y = 17, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Registers and", Wait = true },
-            new TextElement { X = Features, Y = 19, Text = "  6502 disassembly" },
+            new TextElement { X = Features, Y = 6, Text = "  C# lines" },
+            new TextElement { X = Features, Y = 8, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}F10, F11, Shift+F11", Wait = true },
+            new TextElement { X = Features, Y = 10, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Locals, fields,", Wait = true },
+            new TextElement { X = Features, Y = 11, Text = "  arrays, hover" },
+            new TextElement { X = Features, Y = 13, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Edit a value" },
+            new TextElement { X = Features, Y = 15, Text = $"{Theme.Hi}{Theme.Dot}{Theme.Off}Registers and", Wait = true },
+            new TextElement { X = Features, Y = 16, Text = "  6502 disassembly" },
         ]
     };
 }

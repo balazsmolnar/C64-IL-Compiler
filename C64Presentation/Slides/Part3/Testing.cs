@@ -53,9 +53,9 @@ static class Testing
     // 14 (D8): what the PostSharp aspect does around every test call: two
     // groups of steps on a rail, spread over the body rows.
     const Colors Result = Colors.LightGreen;    // CopyResultFromEmulator's group
-    const uint InvokeRow = 5;                   // OnInvoke: steps 1-4
-    const uint ResultRow = 15;                  // CopyResultFromEmulator: steps 5-6
-    const uint CountRow = 20;
+    const uint InvokeRow = 5;                   // OnInvoke: steps 1-3
+    const uint ResultRow = 14;                  // CopyResultFromEmulator: steps 4-5
+    const uint CountRow = 21;
 
     public static Slide PostSharpSwapsIt() => new SimpleSlide
     {
@@ -63,14 +63,13 @@ static class Testing
         [
             new Title { Text = "PostSharp swaps it" },
             new GroupHeader { Row = InvokeRow, Text = "RunInEmulatorAspect.OnInvoke", Color = Theme.Brand },
-            new FlowStep { Row = InvokeRow + 1, Number = "1", Text = "Load prg/unittest.prg", First = true },
-            new FlowStep { Row = InvokeRow + 3, Number = "2", Text = $"Method address {Theme.Arrow} $09FE" },
-            new FlowStep { Row = InvokeRow + 5, Number = "3", Text = $"Arguments {Theme.Arrow} $09E0", Wait = true },
-            new FlowStep { Row = InvokeRow + 7, Number = "4", Text = "Run from $1000" },
+            new FlowStep { Row = InvokeRow + 2, Number = "1", Text = "Load prg/unittest.prg", First = true },
+            new FlowStep { Row = InvokeRow + 4, Number = "2", Text = $"Method {Theme.Arrow} $09FE, arguments {Theme.Arrow} $09E0", Wait = true },
+            new FlowStep { Row = InvokeRow + 6, Number = "3", Text = "Run from $1000" },
             new GroupHeader { Row = ResultRow, Text = "CopyResultFromEmulator", Color = Result, Wait = true },
-            new FlowStep { Row = ResultRow + 1, Number = "5", Text = "$20: 0 pass, $FF fail, $FE fault", First = true },
-            new FlowStep { Row = ResultRow + 3, Number = "6", Text = "Message at $2E/$2F, value at $2C" },
-            new TextElement { X = Theme.Left, Y = CountRow, Text = "Over 700 test cases, all on 6502", Color = Theme.Accent, Wait = true },
+            new FlowStep { Row = ResultRow + 2, Number = "4", Text = "$20: 0 pass, $FF fail, $FE fault", First = true },
+            new FlowStep { Row = ResultRow + 4, Number = "5", Text = "Message at $2E/$2F, value at $2C" },
+            new TextElement { X = Theme.Left, Y = CountRow, Text = "Over 1,000 test cases, all on 6502", Color = Theme.Accent, Wait = true },
         ]
     };
 }

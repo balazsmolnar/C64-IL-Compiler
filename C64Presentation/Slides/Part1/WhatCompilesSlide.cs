@@ -14,7 +14,7 @@ static class WhatCompilesSlide
     const uint Heading = 5, Underline = 6;
     const uint Item1 = 7, Item2 = 9, Item3 = 11, Item4 = 13, Item5 = 15;
     const uint Gutter = 20;               // the divider, from the headings to the right column's last item
-    const uint Point = 18;
+    const uint Error = 18;                // a real one, in the compiler's own words
 
     public static Slide Create() => new SimpleSlide
     {
@@ -38,7 +38,9 @@ static class WhatCompilesSlide
             new TextElement { X = Right, Y = Item3, Text = "struct, double" },
             new TextElement { X = Right, Y = Item4, Text = "try, throw, LINQ" },
 
-            new TextElement { X = Theme.Left, Y = Point, Text = "Every error has a code and a hint", Wait = true },
+            new TextElement { X = Theme.Left, Y = Error, Text = "Game.cs(7): error C64003: A local variable of", Face = TextFace.Code, Color = Theme.Bad, Wait = true },
+            new TextElement { X = Theme.Left, Y = Error + 1, Text = "type 'double' is not supported.", Face = TextFace.Code, Color = Theme.Bad },
+            new TextElement { X = Theme.Left, Y = Error + 2, Text = "hint: Use float, the C64's native 5-byte format.", Face = TextFace.Code, Color = Works },
         ]
     };
 }

@@ -64,8 +64,8 @@ strings, string interpolation, floats, `Func<T>`, and you can even call
 try and throw, and no LINQ. Sorry.
 
 `[SPACE]` The important bit: when you hit one of those, you don't get a weird
-crash on the C64. You get a compile error with a code and a hint. It never
-silently produces wrong code. I care about that a lot.
+crash on the C64. You get this: the line, a code and a hint. It never silently
+produces wrong code. I care about that a lot.
 
 ## 5. Roslyn does half (0:45)
 
@@ -74,7 +74,7 @@ How does it work? Roslyn does half the job for free.
 *(The C# box is there.)* `[SPACE]` `dotnet build` turns your C# into IL. That's
 the violet half, and it's Microsoft's.
 
-`[SPACE]` From there it's ours. Our compiler only ever sees IL. 52 passes read
+`[SPACE]` From there it's ours. Our compiler only ever sees IL. 54 passes read
 it, rewrite it again and again until nothing changes any more, and then write
 64tass assembly.
 
@@ -86,8 +86,8 @@ it, rewrite it again and again until nothing changes any more, and then write
 Let's follow one tiny program all the way down. A loop that prints "Hello from
 C#" ten times. That's all of it.
 
-`[SPACE]` Roslyn turns that into 13 IL instructions. From there on, it's my
-compiler's job.
+Two lines of C#. `[SPACE]` Roslyn turns them into 13 IL instructions.
+`[SPACE]` And how many bytes of 6502? That's my compiler's job. Take a guess.
 
 ## 7. One macro per IL (0:45)
 
@@ -101,39 +101,43 @@ macro per IL instruction. It works, because the 6502 has a stack too.
 
 `[SPACE]` So the 6502's own stack is IL's evaluation stack.
 
-## 8. 50 bytes of 6502 (0:35)
+## 8. 55 bytes of 6502 (0:35)
 
 And a macro is just 6502. Here's the whole loop, one macro per IL instruction:
-fifty bytes.
+fifty-five bytes.
 
 `[SPACE]` And that's `i++`. Twelve instructions, seventeen bytes. Look at it:
 push a value, pull it straight back, push, pull.
 
-## 9. 22 bytes of 6502 (0:30)
+## 9. 24 bytes of 6502 (0:30)
 
-Now the same loop as the compiler really writes it. Twenty-two bytes.
+Now the same loop as the compiler really writes it. Twenty-four bytes.
 
-`[SPACE]` `i++` is one `inc`. And the comparison with 10 doesn't touch the
-stack any more. How do we get from fifty to twenty-two?
+`[SPACE]` `i++` is one `inc`. `[SPACE]` 17 bytes down to 2. And the comparison
+with 10 doesn't touch the stack any more. How do we get from fifty-five to
+twenty-four?
 
-## 10. 65 bytes to 22 (0:50)
+*(If asked about `eor #$80`: an `int` is -128 to 127, and flipping the top bit
+of both sides makes one `cmp` right for all of them.)*
+
+## 10. 70 bytes to 24 (0:50)
 
 Now let's switch the compiler's passes on one at a time. Every number here is
 measured, by turning the passes off.
 
-*(The 65 B bar is on screen.)* One macro per IL instruction, with `i` on a
-stack of locals: 65 bytes.
+*(The 70 B bar is on screen.)* One macro per IL instruction, with `i` on a
+stack of locals: 70 bytes.
 
-`[SPACE]` Static frames. `i` gets a fixed byte in zero page. 50: that's the
+`[SPACE]` Static frames. `i` gets a fixed byte in zero page. 55: that's the
 listing from two slides ago.
 
 `[SPACE]` Then the optimizer fuses macros it knows. Push i, push one, add,
 store i: that's one `inc`. Comparing with a constant doesn't need the stack.
 And `i` starts at zero, so there's no jump to the test on the way in.
-24 bytes.
+26 bytes.
 
 `[SPACE]` And top of stack in A: a value stays in the accumulator, so the last
-push-pull pair goes. 22 bytes: the last slide. Pretty close to what I'd write
+push-pull pair goes. 24 bytes: the last slide. Pretty close to what I'd write
 by hand.
 
 ## 11. The C64 boot screen (0:45)
@@ -150,7 +154,7 @@ exactly the same; I checked.
 ## 12. Built with this (0:35)
 
 So is this just a toy? No. This is Catacombs, a dungeon crawler I built
-entirely in C#. 3,477 lines, 61 rooms.
+entirely in C#. 4,621 lines, 61 rooms.
 
 *(Torches flicker, the adventurer walks, the skeleton paces, a bat flaps.)*
 All that movement is hardware sprites, each moved from C# code.
@@ -159,7 +163,7 @@ All that movement is hardware sprites, each moved from C# code.
 below it is high-resolution. A raster interrupt switches between the two
 modes partway down the screen, and that's a single C# call.
 
-`[SPACE]` And it still has 10,478 bytes free. So the compiler isn't wasting
+`[SPACE]` And it still has 6,440 bytes free. So the compiler isn't wasting
 them.
 
 ## 13. Built by Opus 5.5 (0:30)
@@ -172,7 +176,7 @@ really harsh critic.
 
 `[SPACE]` And it didn't stop until they were wowed. That's the whole prompt.
 
-## 14. The hard parts (0:10)
+## 14. The hard part (0:10)
 
 Right. The hard part.
 
@@ -204,20 +208,23 @@ Now, about bytes. The rule I stuck to: if your program doesn't use a feature,
 it pays nothing for it.
 
 `[SPACE]` And inside that rule, the compiler got a lot tighter. You saw the loop
-go from 65 bytes to 22.
+go from 70 bytes to 24.
 
-`[SPACE]` And Hunchback, a whole other game, got 24% smaller. Same C#, I
-didn't touch the source.
+`[SPACE]` And Hunchback, a whole other game, got 42% smaller. Same C#:
+the source from October, through October's compiler and through today's.
 
-## 17. 1983 vs C#: 1.6x (0:35)
+`[SPACE]` Smaller is faster, too. The spinning cube from my demo program runs
+30% more frames a second than it did just before Christmas. I didn't touch its C# either.
+
+## 17. 1983 vs C#: 1.5x (0:35)
 
 *(Hunchback is on screen: a guard's pike up as Quasimodo runs past.)*
 Hunchback, Ocean's game from 1983, ported to C#. The original is hand-written
-6502, 17 kilobytes. The C# port is 28. So, 1.6 times.
+6502, 17 kilobytes. The C# port is 27. So, one and a half times.
 
-`[SPACE]` Code and data together: 17 kilobytes against 28. The data, the
+`[SPACE]` Code and data together: 17 kilobytes against 27. The data, the
 graphics, tables and text, is the same size in both. The difference is all
-code: two and a half times the hand-written assembly. A stack machine pushes
+code: well over twice the hand-written assembly. A stack machine pushes
 everything, and a `ulong` is 16 bits where the original used a byte. Every
 optimization in this compiler chips away at that cyan bar.
 
@@ -244,7 +251,7 @@ writes the method's address and arguments into memory, and runs it.
 `[SPACE]` Then it reads back one result byte. Zero is a pass. Anything else and
 the message pointer becomes your NUnit failure.
 
-`[SPACE]` Over 700 test cases. Every green test passed on an emulated 6502.
+`[SPACE]` Over 1,000 test cases. Every green test passed on an emulated 6502.
 
 ## 20. Debug C# on a C64 (0:45)
 
@@ -267,7 +274,7 @@ now.
 `[SPACE]` A C64 boots up saying "38911 BASIC bytes free". After all 21 slides,
 this deck still has...
 
-*(The number counts up.)* ...990 bytes free.
+*(The number counts up.)* ...1870 bytes free.
 
 Thank you!
 

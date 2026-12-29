@@ -46,8 +46,10 @@
 ;
 ; GRAPHICS_DOUBLE_BUFFER (Screen.SetDrawBuffer/SwapBuffers) keeps the older
 ; low layout: buffer 0 in VIC bank 0 (matrix $0C00, bitmap $2000), buffer 1
-; in bank 1 (bitmap $4000, matrix $6000), code from $6400. No sprite frame
-; storage there.
+; in bank 1 (bitmap $4000, matrix $6000), code from $6400. Sprite frames, at
+; most 15, are there twice, once for each bank: at $0840 (the object tables
+; then all go after the program) and at $6400, DB_SPRITE_DELTA blocks on.
+; Sprite.Frame and Place set the pointer of both.
 GRAPHICS_DOUBLE_BUFFER = Flag_Screen_SetDrawBuffer | Flag_Screen_SwapBuffers
 GRAPHICS_USED = Flag_Screen_SetScreenMode | Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | Flag_Screen_FillQuad | Flag_Screen_FillQuadMixed | Flag_Screen_DrawCircle | Flag_Screen_SetBitmapColors | Flag_Screen_ClearBitmap | Flag_Screen_DrawBitmap | Flag_Screen_DrawImage | Flag_Screen_SetCellColors | Flag_Screen_RemapCellColors | Flag_Screen_MirrorCells | Flag_Screen_MirrorCellColors | Flag_Screen_DrawText | Flag_Screen_DrawTiles | Flag_Screen_DrawFontText | Flag_Screen_RemapCellColorsFrom | Flag_Screen_SetSplit | GRAPHICS_DOUBLE_BUFFER
 GRAPHICS_HIGH = GRAPHICS_USED & (GRAPHICS_DOUBLE_BUFFER ^ 1)
@@ -60,6 +62,22 @@ SPRITE_STORE_B = Graphics_ColorMatrix - 64 * SPRITE_FRAMES_B
 PROGRAM_LIMIT = SPRITE_STORE_B
 .else
 PROGRAM_LIMIT = $d000
+.endif
+.if GRAPHICS_DOUBLE_BUFFER
+SPRITE_STORE_A = $0840
+SPRITE_STORE_B = SPRITE_STORE_A
+DB_SPRITE_STORE = $6400
+DB_SPRITE_DELTA = (DB_SPRITE_STORE - $4000 - SPRITE_STORE_A) >> 6
+.endif
+
+; KERNAL_RAM ([assembly: KernalRam], library_flags.asm): the KERNAL ROM is out
+; for good ($01 = $05) and the RAM under it holds the assets (data.asm) from
+; $E000 on, then the static fields and the heap.
+.if KERNAL_RAM
+.cerror !GRAPHICS_DOUBLE_BUFFER, "[KernalRam] is for programs that double-buffer (Screen.SwapBuffers): in the others the bitmap is under the KERNAL ROM."
+.cerror KERNAL_RAM_FLOATS, "[KernalRam]: floating point needs the ROMs."
+.cerror Flag_Disk_Load, "[KernalRam]: Disk.Load is the KERNAL's."
+.cerror Flag_C64_Delay, "[KernalRam]: C64.Delay counts by the KERNAL's clock."
 .endif
 
 #start_at $1000
@@ -98,6 +116,29 @@ IoLoad_Low
 ; program built from this template ~2048 bytes of perfectly safe RAM it
 ; never needed to give up -- matches what UnitTestEntry.asm already does).
 #disable_basic_rom
+.if KERNAL_RAM
+jsr KernalRam_Load
+jmp KernalRam_Start
+; As the ROM does it: A, X, Y saved, then through $0314.
+KernalRam_Irq
+pha
+txa
+pha
+tya
+pha
+jmp ($0314)
+KernalRam_Tick
+lda $dc0d
+IrqExit
+pla
+tay
+pla
+tax
+pla
+KernalRam_Nmi
+rti
+KernalRam_Start
+.endif
 ; Static frames in zero page reaching into BASIC's CHRGET routine and text
 ; pointer ($73-$8a, ILStaticFramePass.ZeroPageWindow): keep them, to put
 ; back when Main returns (BASIC's SYS continues through them).
@@ -127,7 +168,7 @@ OBJ_TABLES_LOW_ALL = 0
 OBJ_TABLES_LOW = $0800
 OBJ_TABLES_LOW_ALL = 1
 .endif
-.elsif !(Flag_Screen_DrawText | Flag_SpriteCollection_DrawText)
+.elsif !(Flag_Screen_DrawText | Flag_SpriteCollection_DrawText) && (SPRITE_FRAME_COUNT == 0)
 OBJ_TABLES_LOW = $0800
 OBJ_TABLES_LOW_ALL = 0
 .endif
@@ -135,7 +176,7 @@ OBJ_TABLES_LOW_ALL = 0
 ; Object allocation must stay below PROGRAM_LIMIT ($d000, the I/O area, or
 ; the video matrix / in-place sprite frames in the high graphics layout) --
 ; see asm/helper/fault.asm's Runtime_CheckHeapRoom.
-HEAP_LIMIT = PROGRAM_LIMIT
+HEAP_LIMIT = KERNAL_RAM ? $ff00 : PROGRAM_LIMIT
 
 .if GRAPHICS_HIGH
 ; The drawing routines run with the KERNAL ROM banked out (see #gfx_ram_on in
@@ -252,8 +293,18 @@ sta $73,x
 dex
 bpl -
 .endif
+.if KERNAL_RAM
+sei
+lda #$31                        ; the ROM's own interrupt handler
+sta $0314
+lda #$ea
+sta $0315
+.endif
 lda #$37
 sta $01
+.if KERNAL_RAM
+cli
+.endif
 rts
 
 ; Real subroutines (not macros), so unlike everything included above they
@@ -265,21 +316,38 @@ rts
 ; requirement as object.asm's resolveObjPtr just below, which is why this
 ; sits in the same spot.
 .include "./helper/float.asm"
+.if KERNAL_RAM
+.include "./helper/fault.asm"   ; (fills the gap before division.asm's tables)
+.endif
 .include "./helper/division.asm"
 
 .include "./system.asm"
+.if !KERNAL_RAM
 .include "./helper/fault.asm"
+.endif
 .include "./GC.asm"
+.if !KERNAL_RAM
 .include "./helper/object.asm"
 .include "./helper/frame.asm"
+.else
+; There is room before the bitmap, and such a program can use it.
+.include "./helper/tostring.asm"
+.include "./C64Music.asm"
+.cerror * > $2000, "[KernalRam]: the runtime runs into the first bitmap."
+.endif
 .if GRAPHICS_DOUBLE_BUFFER
 ; The low, double-buffered layout (see the top of this file). Real
 ; (non-.virtual) bytes: these areas sit in the MIDDLE of the address space
 ; with compiled code resuming after them.
-.cerror SPRITE_FRAME_COUNT > 0, "[RawSprites] is not available together with double buffering (Screen.SetDrawBuffer/SwapBuffers): the two buffers are in different VIC banks."
+.cerror SPRITE_FRAME_COUNT > 15, "[RawSprites]: a program with double buffering (Screen.SetDrawBuffer/SwapBuffers) has room for 15 sprite frames, not ", SPRITE_FRAME_COUNT, "."
+.cerror SPRITE_FRAME_COUNT > 0 && (Flag_Screen_DrawText | Flag_SpriteCollection_DrawText), "[RawSprites] with double buffering is where Screen.DrawText keeps its font: use DrawFontText."
 ; Color matrix: 1000 bytes, 1K-aligned within VIC bank 0. $0c00 sits in the
 ; otherwise-dead gap between the BASIC boot stub and "* = $1000".
 graphics_resume_point = *
+.if SPRITE_FRAME_COUNT > 0
+* = SPRITE_STORE_A
+#sprite_store_data_a
+.endif
 * = $0c00
 Graphics_ColorMatrix
 .fill 1000
@@ -291,20 +359,79 @@ Graphics_ColorMatrix
 * = $2000
 Graphics_Bitmap
 .fill 8000
+.if KERNAL_RAM
+; The 192 bytes left before the next bitmap, and those after that, are the
+; runtime's too.
+.include "./helper/object.asm"
+.cerror * > $4000, "[KernalRam]: object.asm runs into the second bitmap."
+.endif
 ; Second buffer, in VIC bank 1 ($4000-$7fff; CIA2 $dd00 bits 0-1 switch to it
 ; -- see Screen_SwapBuffers in asm/C64Graphics.asm): the bitmap at bank offset
 ; $0000, its color matrix at offset $2000, compiled code resuming at $6400.
 * = $4000
 Graphics_Bitmap2
+.if KERNAL_RAM
+KernalRam_Data
+.logical $e000
+.include "./{{FOLDER}}/data.asm"
+KernalRam_DataEnd
+.here
+.cerror * > $5f40, "[KernalRam]: the embedded assets are over 8000 bytes, more than their loading place, the second bitmap."
+.fill $5f40 - *
+KernalRam_Load
+sei
+lda KernalRam_Moved             ; not when RUN again: the source is the second
+bne kernal_ram_moved            ; buffer, and the copy is still there
+inc KernalRam_Moved
+ldx #>(KernalRam_DataEnd - $e000 + 255)
+beq kernal_ram_moved
+ldy #0
+kernal_ram_load
+lda KernalRam_Data,y
+kernal_ram_store
+sta $e000,y
+iny
+bne kernal_ram_load
+inc kernal_ram_load + 2
+inc kernal_ram_store + 2
+dex
+bne kernal_ram_load
+kernal_ram_moved
+lda #<KernalRam_Irq
+sta $fffe
+lda #>KernalRam_Irq
+sta $ffff
+lda #<KernalRam_Nmi
+sta $fffa
+lda #>KernalRam_Nmi
+sta $fffb
+lda #<KernalRam_Tick
+sta $0314
+lda #>KernalRam_Tick
+sta $0315
+lda #$05
+sta $01
+cli
+rts
+KernalRam_Moved .byte 0
+.include "./helper/frame.asm"
+.cerror * > $6000, "[KernalRam]: the loader runs into the second colour matrix."
+.else
 .fill 8000
+.endif
 * = $6000
 Graphics_ColorMatrix2
 .fill 1000
 * = $6400
+.if SPRITE_FRAME_COUNT > 0
+#sprite_store_data_a
+.endif
 .endif
 
 .include "./C64.asm"
+.if !KERNAL_RAM
 .include "./helper/tostring.asm"
+.endif
 .include "./helper/stringops.asm"
 
 .if (GRAPHICS_USED == 0) && (SPRITE_FRAME_COUNT > 0)

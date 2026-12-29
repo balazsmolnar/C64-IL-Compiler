@@ -168,6 +168,8 @@ class OpCall : OpBase
         // A library routine with no code (NoCodeLibraryRoutines): no call.
         if (!operation.Optimized && target != null && NoCodeLibraryRoutines.Contains(target.GetLabel()))
             return $"; {target.GetLabel()}: no code";
+        if (!operation.Optimized && target != null && LibraryVariables.TryGetValue(target.GetLabel(), out var variable))
+            return $"#stack_push_var16 {variable.Label}";
         if (!operation.Optimized)
             EnsureCallIsResolvable(context, operation);
         var text = base.Emit(context, operation);
@@ -201,7 +203,7 @@ class OpCall : OpBase
     {
         "Sprite_set_DataBlock", "Sprite_set_X", "Sprite_set_Y", "Sprite_set_Visible", "Sprite_set_Color",
         "SpriteCollection_set_VisibleMask",
-        "Screen_SetChar", "Screen_Write", "Screen_ClearCells",
+        "Screen_SetChar", "Screen_Write", "Screen_ClearCells", "Screen_PaintCells", "Screen_SetPixelByte", "Perspective_Project",
         "FixedPoint_Scale256", "FixedPoint_Scale128",
         "C64_CopyMemory", "C64_FillMemory", "C64_GetMemory", "C64_Delay", "C64_IsKeyPressed",
         "Sound_PlayEffectReg2",
@@ -211,6 +213,15 @@ class OpCall : OpBase
     {
         "C64_get_Sprites",
         "SpriteCollection_get_Item",
+    };
+
+    // Static library properties that are a 16-bit variable of the runtime:
+    // read like a static field, not called. Routine is the one that sets it,
+    // and has it linked.
+    internal static readonly Dictionary<string, (string Label, string Routine)> LibraryVariables = new()
+    {
+        ["Perspective_get_X"] = ("persp_x", "Perspective_Project"),
+        ["Perspective_get_Y"] = ("persp_y", "Perspective_Project"),
     };
 
     // Call into a static-frame method (ILStaticFramePass): the arguments

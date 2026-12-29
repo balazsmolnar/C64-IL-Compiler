@@ -48,11 +48,12 @@ public class BankingTests
     {
         var e = new Emulator();
 
-        // LORAM=1, HIRAM=0: bank out KERNAL specifically, leave BASIC mapped.
+        // LORAM=1, HIRAM=0: the KERNAL goes, and BASIC with it -- the C64's
+        // PLA only maps BASIC in while both bits are set.
         e.SetMemory(0x01, 0x05);
 
         Assert.That(e.GetMemory(0xe000), Is.EqualTo(0));
-        Assert.That(e.GetMemory(0xa000), Is.Not.EqualTo(0));
+        Assert.That(e.GetMemory(0xa000), Is.EqualTo(0));
     }
 
     [Test]

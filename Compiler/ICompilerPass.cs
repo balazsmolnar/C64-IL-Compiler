@@ -149,6 +149,7 @@ class CompilerContext
     public int StaticFramesSize { get; set; }
     // Where the static frames start in zero page and how many of their bytes
     // go there (ILStaticFramePass.ZeroPageWindow); the rest are in RAM.
+    public bool UsesFloats { get; set; }
     public int StaticFramesZeroPage { get; set; }
     public int StaticFramesZeroPageSize { get; set; }
 

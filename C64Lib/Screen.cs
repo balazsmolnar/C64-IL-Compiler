@@ -188,6 +188,19 @@ namespace C64Lib
             // line by line. Leaves the color matrix alone.
             public static void ClearCells(uint column, uint row, uint width, uint height) { }
 
+            // Stores 8 pixels at once: the byte of the bitmap of the current
+            // draw target at a cell column (0-39) and pixel row (0-199), bit
+            // 7 the leftmost. About 90 cycles: for dots that are drawn and
+            // erased by the dozen.
+            public static void SetPixelByte(uint column, uint y, uint pixels) { }
+
+            // Gives a rectangle of cells of the current draw target one
+            // color matrix byte (high nibble = foreground, low = background),
+            // about 12 cycles a cell. Unlike SetCellColors it follows
+            // SetDrawBuffer/SwapBuffers, and leaves the colour RAM (which
+            // hi-res does not use) alone.
+            public static void PaintCells(uint column, uint row, uint width, uint height, uint matrix) { }
+
             // Fills every cell of the color matrix (both buffers' when
             // double buffering) with one byte: high nibble = foreground,
             // low nibble = background. Without this, buffer 1's matrix would

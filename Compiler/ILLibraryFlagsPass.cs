@@ -38,5 +38,9 @@ class ILLibraryFlagsPass : ICompilerPass
         using var writer = File.CreateText(Path.Combine(context.OutputDirectory, "library_flags.asm"));
         foreach (var label in context.UsedLibraryLabels.OrderBy(l => l))
             writer.WriteLine($"Flag_{label} = 1");
+        // Templates/ProgramEntry.asm.
+        bool kernalRam = context.Assembly.GetCustomAttributes(typeof(C64Lib.KernalRamAttribute), false).Length != 0;
+        writer.WriteLine($"KERNAL_RAM = {(kernalRam ? 1 : 0)}");
+        writer.WriteLine($"KERNAL_RAM_FLOATS = {(context.UsesFloats ? 1 : 0)}");
     }
 }

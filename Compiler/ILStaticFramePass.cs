@@ -227,6 +227,7 @@ class ILStaticFramePass : ICompilerPass
             total = Math.Max(total, end[i]);
         }
         context.StaticFramesSize = total;
+        context.UsesFloats = floatUser != null;
         (context.StaticFramesZeroPage, context.StaticFramesZeroPageSize) = ZeroPageWindow(total, floatUser != null);
 
         WriteSummary(context, methods.Count, floatUser);

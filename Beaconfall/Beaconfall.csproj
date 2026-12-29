@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- The raster interrupt; the music (audio/score.py makes it); the art
+         (art/make_art.py). Embedded under the bare file names. -->
+    <EmbeddedResource Include="sky.asm;audio\music.asm" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="art\build\*.img;art\build\*.spr;art\build\*.asm" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\C64Lib\C64Lib.csproj" />
     <!-- Build order only: the post-build step runs Compiler.exe against the new runtime asm, so it must be current -->
     <ProjectReference Include="..\Compiler\Compiler.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
@@ -11,6 +18,9 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Optimize>true</Optimize>
     <OutputType>Exe</OutputType>
+    <!-- "dotnet build -p:Bot=1": the autopilot plays from the start and does
+         not stop, for watching and measuring the game without a joystick. -->
+    <DefineConstants Condition="'$(Bot)' != ''">$(DefineConstants);BOT</DefineConstants>
   </PropertyGroup>
 
 </Project>

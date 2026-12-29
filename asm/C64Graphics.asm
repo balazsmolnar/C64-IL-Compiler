@@ -29,6 +29,8 @@ Flag_Screen_SetBitmapColors = 0
 Flag_Screen_WaitForVBlank = 0
 Flag_Screen_ClearBitmap = 0
 Flag_Screen_ClearCells = 0
+Flag_Screen_PaintCells = 0
+Flag_Screen_SetPixelByte = 0
 Flag_Screen_DrawBitmap = 0
 Flag_Screen_DrawImage = 0
 Flag_Screen_SetCellColors = 0
@@ -50,6 +52,7 @@ Flag_Screen_ClearSplit = 0
 ; VIC bank 1 (see ProgramEntry.asm). Defined there as a strong symbol;
 ; harnesses that include this file directly get this default.
 GRAPHICS_DOUBLE_BUFFER = 0
+KERNAL_RAM = 0
 ; 1 in the "high" memory layout (ProgramEntry.asm picks it for every program
 ; that uses bitmap graphics without double buffering): the bitmap is the RAM
 ; underneath the KERNAL ROM ($E000) and the VIC looks at bank 3. Harnesses and
@@ -185,7 +188,7 @@ graphics_multicolor_active .byte 0
 ; never needs, so a program using ONLY DrawBitmap doesn't pay for
 ; SetPixel's own code.
 ; ===========================================================================
-.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_ClearCells
+.if Flag_Screen_SetPixel | Flag_Screen_DrawLine | Flag_Screen_DrawRectangle | Flag_Screen_DrawTrapezoid | GRAPHICS_QUAD | Flag_Screen_DrawCircle | Flag_Screen_DrawBitmap | Flag_Screen_ClearCells | Flag_Screen_SetPixelByte
 
 ; Bitmap memory is organized in 8x8 cells (8 consecutive scanline bytes per
 ; cell, cells in the same row-major 40x25 order as the text screen/
@@ -550,6 +553,91 @@ Graphics_ClearCells_Store:
     bcs Graphics_ClearCells_Part
 Graphics_ClearCells_Done:
     #stack_return_to_saved_address zp_tmp1_low
+.endif
+
+; Screen.SetPixelByte(column, y, pixels).
+.if Flag_Screen_SetPixelByte
+Screen_SetPixelByte:
+    sta zp_gfx_mask                 ; last argument byte: in A (OpCall.ArgInARoutines)
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_int_a
+    tay
+    lsr
+    lsr
+    lsr
+    tax                             ; the cell row
+    #stack_pull_int_a
+    asl                             ; the column * 8, its bit 8 in the carry
+    asl
+    asl
+    sta zp_gfx_ptr_low
+    lda bitmap_cellrow_high,x
+    adc #0
+.if GRAPHICS_DOUBLE_BUFFER
+    clc
+    adc graphics_draw_delta
+.endif
+    sta zp_gfx_ptr_high
+    tya
+    and #7
+    ora bitmap_cellrow_low,x        ; (a multiple of 64)
+    tay
+    lda zp_gfx_mask
+    sta (zp_gfx_ptr_low),y
+    #stack_return_to_saved_address zp_tmp1_low
+.endif
+
+; Screen.PaintCells(column, row, width, height, matrix): the matrix bytes of a
+; rectangle of cells of the current draw target.
+.if Flag_Screen_PaintCells
+Screen_PaintCells:
+    sta zp_cell_val_m               ; last argument byte: in A (OpCall.ArgInARoutines)
+    #stack_save_return_adress zp_tmp1_low
+    #stack_pull_int zp_cell_h
+    #stack_pull_int zp_cell_w
+    #stack_pull_int zp_cell_y
+    #stack_pull_int zp_cell_x
+    lda zp_cell_w
+    beq Screen_PaintCells_Done
+    lda zp_cell_h
+    beq Screen_PaintCells_Done
+    ldx zp_cell_y
+    lda paintcells_row_low,x
+    clc
+    adc zp_cell_x
+    sta zp_cell_mptr_low
+    lda paintcells_row_high,x
+    adc #0
+.if GRAPHICS_DOUBLE_BUFFER
+    ldx graphics_draw_delta
+    beq +
+    clc
+    adc #>(Graphics_ColorMatrix2 - Graphics_ColorMatrix)
++
+.endif
+    sta zp_cell_mptr_high
+Screen_PaintCells_Row:
+    ldy zp_cell_w
+    dey
+    lda zp_cell_val_m
+-   sta (zp_cell_mptr_low),y
+    dey
+    bpl -
+    lda zp_cell_mptr_low
+    clc
+    adc #40
+    sta zp_cell_mptr_low
+    bcc +
+    inc zp_cell_mptr_high
++   dec zp_cell_h
+    bne Screen_PaintCells_Row
+Screen_PaintCells_Done:
+    #stack_return_to_saved_address zp_tmp1_low
+paintcells_row_low .byte <(Graphics_ColorMatrix + 40 * range(25))
+paintcells_row_high .byte >(Graphics_ColorMatrix + 40 * range(25))
+.if GRAPHICS_DOUBLE_BUFFER
+.cerror (<Graphics_ColorMatrix) != (<Graphics_ColorMatrix2), "the two matrices must differ in whole pages"
+.endif
 .endif
 
 .if Flag_Screen_SetScreenMode | Flag_Screen_SetBitmapColors
@@ -5237,7 +5325,11 @@ Graphics_SplitIrq_Switch:
     sta $d016
     lda #GRAPHICS_SPLIT_BOTTOM_LINE
     sta $d012
+.if KERNAL_RAM
+    jmp IrqExit
+.else
     jmp $ea81                     ; KERNAL: restore Y, X, A and RTI
+.endif
 
 Graphics_SplitIrq_Bottom:
     lda graphics_split_upper

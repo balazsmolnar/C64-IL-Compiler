@@ -202,6 +202,9 @@ m_saved     .byte 0         ; nonzero: music_save holds an interrupted song
 m_flo       .byte 0
 m_fhi       .byte 0
 m_oct       .byte 0
+mv_fnote    .fill 4         ; the note mv_flo/mv_fhi are the frequency of, + $80
+mv_flo      .fill 4
+mv_fhi      .fill 4
 music_vars_end
 .if MUSIC_RESUMABLE
 music_save  .fill music_state_end - music_state
@@ -251,6 +254,27 @@ _down
     iny
     bne _down
 _done
+    rts
+
+; The same for the note channel X is sounding: worked out when it changes.
+music_note_freq
+    lda mv_cur,x
+    tay
+    ora #$80
+    cmp mv_fnote,x
+    beq _known
+    sta mv_fnote,x
+    jsr music_freq
+    lda m_flo
+    sta mv_flo,x
+    lda m_fhi
+    sta mv_fhi,x
+    rts
+_known
+    lda mv_flo,x
+    sta m_flo
+    lda mv_fhi,x
+    sta m_fhi
     rts
 
 ; ---------------------------------------------------------------------------
@@ -807,8 +831,7 @@ _wavedone
     dec mv_vdly,x
     bpl _vibdone
 _vibrate
-    ldy mv_cur,x                ; step = frequency / 256, about 7 cents
-    jsr music_freq
+    jsr music_note_freq         ; step = frequency / 256, about 7 cents
     lda mv_vdir,x
     bne _vibdown
     clc
@@ -871,8 +894,7 @@ _pwdown
     dec mv_pwdir,x
 _pwdone
 
-    ldy mv_cur,x
-    jsr music_freq
+    jsr music_note_freq
     clc
     lda m_flo
     adc mv_vlo,x

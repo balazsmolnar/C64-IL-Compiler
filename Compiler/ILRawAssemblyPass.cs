@@ -42,7 +42,9 @@ class ILRawAssemblyPass : ICompilerPass
 
     public void Execute(CompilerContext context)
     {
-        context.GlobalOutputFile.WriteLine(".include \"./data.asm\"");
+        // With [KernalRam] the entry file puts it under the KERNAL ROM.
+        if (context.Assembly.GetCustomAttributes(typeof(KernalRamAttribute), false).Length == 0)
+            context.GlobalOutputFile.WriteLine(".include \"./data.asm\"");
 
         var asmAttributes = context.Assembly.GetCustomAttributes(typeof(RawAssemblyAttribute), false)
             .OfType<RawAssemblyAttribute>().Select(a => (object)a);

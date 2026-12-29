@@ -2,8 +2,8 @@ using C64Lib;
 
 namespace Beaconfall;
 
-// What the pilot sees: the horizon and the ground markers, through a
-// camera at the skimmer.
+// What the pilot sees, through a camera at the skimmer. (The horizon itself
+// is the lower edge of the sky's glow: Sky.)
 //
 // Yaw is a real rotation of the world around the craft. Pitch is done on
 // the screen, as games of this kind traditionally do: it moves everything up
@@ -12,8 +12,7 @@ namespace Beaconfall;
 // slanted horizon.
 //
 // Perspective: a point Forward units ahead and Right units to the right is at
-// Right * 160 / Forward pixels from the centre (a 90-degree view). Forward
-// is brought to 128..255 by doubling or halving, and a table has its inverse.
+// Right * 160 / Forward pixels from the centre (a 90-degree view).
 static class View
 {
     const long CenterX = 160;
@@ -28,35 +27,45 @@ static class View
     const uint Side = 2 * Radius + 1;
     public const long Near = 24;        // nothing closer is drawn
 
-    // 256 * 80 / f, for f = 128..255: times twice a coordinate, it is the
-    // 160 / f of the perspective (see FixedPoint.Scale256).
-    static readonly uint[] Inverse =
-    {
-        160, 159, 158, 156, 155, 154, 153, 152, 151, 149, 148, 147, 146, 145, 144, 143,
-        142, 141, 140, 139, 138, 137, 137, 136, 135, 134, 133, 132, 131, 130, 130, 129,
-        128, 127, 126, 126, 125, 124, 123, 123, 122, 121, 120, 120, 119, 118, 118, 117,
-        116, 116, 115, 114, 114, 113, 113, 112, 111, 111, 110, 110, 109, 108, 108, 107,
-        107, 106, 106, 105, 104, 104, 103, 103, 102, 102, 101, 101, 100, 100, 99, 99,
-        98, 98, 98, 97, 97, 96, 96, 95, 95, 94, 94, 94, 93, 93, 92, 92,
-        91, 91, 91, 90, 90, 89, 89, 89, 88, 88, 88, 87, 87, 86, 86, 86,
-        85, 85, 85, 84, 84, 84, 83, 83, 83, 82, 82, 82, 81, 81, 81, 80,
-    };
-
     // The row the horizon is on, and everything's height is measured from.
     static long centerY_;
-
-    // The horizon each buffer holds (index: the buffer), if any.
-    static uint[] horizonY_ = new uint[2];
-    static bool[] horizonShown_ = new bool[2];
+    static uint sway_;
 
     public static void Draw()
     {
+        Canvas.Ready();
         centerY_ = 84 + (long)Flight.Pitch * PitchPixels;    // the view is rows 0..167
-        EraseList.Begin();
-        Horizon();
+        if (Flight.Shake != 0)
+        {
+            Flight.Shake--;
+            sway_ ^= 1;
+            centerY_ += sway_ == 0 ? -3 : 3;
+        }
+        Sky.HorizonRow = (uint)centerY_;
+        Sky.Face(Flight.Heading);
+        cos_ = Trig.Cos(Flight.Yaw);
+        sin_ = Trig.Sin(Flight.Yaw);
+
+        Canvas.Begin((uint)centerY_);
         Ground();
         Structures.Draw();
-        EraseList.End();
+        Moths.Draw();
+        Blasts.Draw();
+        Gun.Draw();
+        Canvas.End();
+    }
+
+    // The heading's, for the frame being drawn.
+    static int cos_, sin_;
+
+    // Where a point of the world is, seen from the craft: into Right and
+    // Forward.
+    public static long Right, Forward;
+
+    public static void Turn(long dx, long dz)
+    {
+        Forward = FixedPoint.Scale128(dx, sin_) + FixedPoint.Scale128(dz, cos_);
+        Right = FixedPoint.Scale128(dx, cos_) - FixedPoint.Scale128(dz, sin_);
     }
 
     // A point projected by Project.
@@ -66,43 +75,37 @@ static class View
     // the craft is on the screen: into ScreenX, ScreenY.
     public static void Project(long r, long y, long f)
     {
-        uint halvings = 0;
-        while (f >= 256)
-        {
-            f >>= 1;
-            halvings++;
-        }
-        uint near = (uint)f;
-        while (near < 128)
-        {
-            near += near;
-            r += r;
-            y += y;
-        }
-        uint inverse = Inverse[near - 128];
-        r = FixedPoint.Scale256(r + r, inverse);
-        y = FixedPoint.Scale256(y + y, inverse);
-        for (; halvings != 0; halvings--)
-        {
-            r >>= 1;
-            y >>= 1;
-        }
-        ScreenX = r + CenterX;
-        ScreenY = y + centerY_;
+        Perspective.Project(r, y, f);
+        ScreenX = Perspective.X + CenterX;
+        ScreenY = Perspective.Y + centerY_;
     }
 
-    // A line right across, drawn every frame: Begin may have cut gaps in it.
-    static void Horizon()
+    // Where the middle of something in the air is, that is drawn flat however
+    // it is seen (its distance is left in Forward): into ScreenX, ScreenY.
+    // False if it is out of view, or range units off or more.
+    public static bool Middle(long x, long z, long height, long range)
     {
-        uint b = EraseList.Buffer;
-        bool shown = centerY_ >= 0 && centerY_ <= Clip.MaxY;
-        uint y = (uint)centerY_;
-        if (horizonShown_[b] && (!shown || horizonY_[b] != y))
-            C64.Screen.DrawLine(0, horizonY_[b], (ulong)Clip.MaxX, horizonY_[b], on: false);
-        horizonShown_[b] = shown;
-        horizonY_[b] = y;
-        if (shown)
-            C64.Screen.DrawLine(0, y, (ulong)Clip.MaxX, y);
+        x -= Flight.X;
+        z -= Flight.Z;
+        if (x > range || x < -range || z > range || z < -range)
+            return false;
+        Turn(x, z);
+        long right = Right, forward = Forward;
+        if (forward < -20)
+            return false;
+        if (forward < 40)
+            Forward = forward = 40;     // right in our face
+        if (right > forward || right + forward < 0)
+            return false;
+        Project(right, Flight.Height - height, forward);
+        return true;
+    }
+
+    // How many pixels a length of r units is, f ahead.
+    public static long Size(long r, long f)
+    {
+        Perspective.Project(r, 0, f);
+        return Perspective.X;
     }
 
     // The grid's south-west point, relative to the craft, turned by the
@@ -111,11 +114,11 @@ static class View
     // units.
     static void Ground()
     {
-        int cos = Trig.Cos(Flight.Yaw), sin = Trig.Sin(Flight.Yaw);
-        ulong x = Flight.X + (ulong)FixedPoint.Scale128(Ahead, sin);
-        ulong z = Flight.Z + (ulong)FixedPoint.Scale128(Ahead, cos);
-        long dx = (long)((x & 0xFFC0) - Flight.X) - Radius * Spacing;
-        long dz = (long)((z & 0xFFC0) - Flight.Z) - Radius * Spacing;
+        int cos = cos_, sin = sin_;
+        ulong x = (ulong)(Flight.X + FixedPoint.Scale128(Ahead, sin));
+        ulong z = (ulong)(Flight.Z + FixedPoint.Scale128(Ahead, cos));
+        long dx = (long)(x & 0xFFC0) - Flight.X - Radius * Spacing;
+        long dz = (long)(z & 0xFFC0) - Flight.Z - Radius * Spacing;
         long rowRight = FixedPoint.Scale128(dx, cos) - FixedPoint.Scale128(dz, sin);
         long rowForward = FixedPoint.Scale128(dx, sin) + FixedPoint.Scale128(dz, cos);
         long east = cos >> 1, north = sin >> 1;
@@ -129,11 +132,12 @@ static class View
             for (uint i = 0; i < Side; i++)
             {
                 // In front, and neither off the sides nor below the view.
-                if (forward > Near && right < forward && -right < forward && height < forward)
+                if (forward > Near && right < forward && right + forward > 0 && height < forward)
                 {
-                    Project(right, height, forward);
-                    if (ScreenY >= 0 && ScreenY <= Clip.MaxY)
-                        EraseList.AddMarker((ulong)ScreenX, (uint)ScreenY);
+                    Perspective.Project(right, height, forward);
+                    long y = Perspective.Y + centerY_;
+                    if (y >= 0 && y <= Clip.MaxY)
+                        Canvas.Dot((ulong)(Perspective.X + CenterX), (uint)y);
                 }
                 forward += north;
                 right += east;

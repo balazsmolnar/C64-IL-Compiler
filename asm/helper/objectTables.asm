@@ -102,6 +102,39 @@ objTableRootCount   .fill 256
 .endv
 .endif
 
+.if KERNAL_RAM
+.weak
+StaticDataSize = 0
+StaticFramesSize = 0
+.endweak
+; [KernalRam] (ProgramEntry.asm): three of the tables in the text screen, which
+; a double-buffered program never shows; the rest, the frames, the static
+; fields and the heap after the assets under the KERNAL ROM. (Not a fourth
+; table there: the library's sprite routines write $07F8.)
+.virtual $0400
+objTableSize        .fill 256
+objTableDescLow     .fill 256
+objTableDescHigh    .fill 256
+.endv
+.virtual KernalRam_DataEnd
+.if !OBJ_TABLES_LOW
+localsStack         .fill 256
+objTableLow         .fill 256
+objTableHigh        .fill 256
+objTableRootCount   .fill 256
+.endif
+objTableReferences  .fill 256
+tostring_buffer     .fill 16
+stringops_buffer    .fill 40
+StaticFrames        .fill StaticFramesSize - StaticFramesZpSize
+sf .function rel_pos
+.endfunction (512-rel_pos) < StaticFramesZpSize ? StaticFramesZp + 512 - rel_pos : StaticFrames + 512 - rel_pos - StaticFramesZpSize
+StaticData          .fill StaticDataSize
+heap
+.cerror heap >= $ff00, "[KernalRam]: the embedded assets leave no room for the object tables, the static fields and the heap below $FF00."
+.endv
+.cerror * > PROGRAM_LIMIT, "Compiled program is too large: its code runs past ", PROGRAM_LIMIT, "."
+.else
 .virtual *
 .if !OBJ_TABLES_LOW
 localsStack         .fill 256
@@ -179,3 +212,4 @@ heap
 ; check) missed exactly the failure this exists to catch.
 .cerror heap >= OBJ_TABLES_MAX_START, "Compiled program is too large: the object/GC tables + localsStack + tostring_buffer/stringops_buffer (2104 bytes) can no longer fit before OBJ_TABLES_MAX_START without overlapping real VIC-II/SID/CIA I/O space ($d000-$dfff on real hardware, CHAREN=1). Raise OBJ_TABLES_MAX_START/OBJ_TABLES_FALLBACK in the entry template (checking headroom against the next fixed boundary), or shrink the program."
 .endv
+.endif

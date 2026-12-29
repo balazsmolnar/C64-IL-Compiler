@@ -188,7 +188,8 @@ namespace SimpleEmulator
         // through arbitrary compiled code, not a special case for one call.
         private byte ReadByte(int address)
         {
-            if (basicRomMapped && address >= 0xa000 && address < 0xc000)
+            // (BASIC needs both bits: with the KERNAL out, $05, it is out too.)
+            if (basicRomMapped && kernalRomMapped && address >= 0xa000 && address < 0xc000)
                 return basicRom[address - 0xa000];
             if (kernalRomMapped && address >= 0xe000 && address <= 0xffff)
                 return kernalRom[address - 0xe000];

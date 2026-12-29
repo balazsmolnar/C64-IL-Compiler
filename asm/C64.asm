@@ -950,7 +950,9 @@ Screen_EndUpdate:
 .include "./c64sprite.asm"
 .include "./c64Joystick.asm"
 .include "./C64Sound.asm"
+.if !KERNAL_RAM
 .include "./C64Music.asm"
+.endif
 .include "./C64Disk.asm"
 .include "./c64Keys.asm"
 .include "./C64Debug.asm"

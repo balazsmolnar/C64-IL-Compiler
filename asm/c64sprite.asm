@@ -10,6 +10,18 @@ spriteY = $D001
 spriteColor = $D027
 spriteData = $07F8
 spriteExpandX = $D01D
+
+; After a sprite's data pointer went to the text screen (block number in A,
+; sprite in X): the pointers in the two matrices of a double-buffered
+; program, whose frames are in both VIC banks (ProgramEntry.asm). Clobbers A.
+db_sprite_pointer .macro
+.if GRAPHICS_DOUBLE_BUFFER && (SPRITE_FRAME_COUNT > 0)
+    sta Graphics_ColorMatrix+$3f8,x
+    clc
+    adc #DB_SPRITE_DELTA
+    sta Graphics_ColorMatrix2+$3f8,x
+.endif
+.endm
 spriteExpandY = $D017
 
 .weak
@@ -232,6 +244,7 @@ Sprite_Place:
 .if GRAPHICS_HIGH
     sta Graphics_ColorMatrix+$3f8,x
 .endif
+#db_sprite_pointer
     lda sprite_bit_table,x
     cpy #0
     beq +
@@ -329,6 +342,7 @@ SpriteCollection_PlaceGroup_xset:
 .if GRAPHICS_HIGH
     sta Graphics_ColorMatrix+$3f8,x
 .endif
+#db_sprite_pointer
     lda (zp_param3_low),y       ; colour; bit 7 = multicolour
     iny
     sta spriteColor,x
@@ -536,6 +550,7 @@ Sprite_set_DataBlock:
 .if GRAPHICS_HIGH
     sta Graphics_ColorMatrix+$3f8,x
 .endif
+#db_sprite_pointer
 
     #stack_return_to_saved_address zp_tmp1_low
 .endif
@@ -561,6 +576,7 @@ Sprite_set_Frame:
 .if GRAPHICS_HIGH
     sta Graphics_ColorMatrix+$3f8,x
 .endif
+#db_sprite_pointer
     #stack_return_to_saved_address zp_tmp1_low
 .endif
 

@@ -465,8 +465,9 @@ zero                            ; A = 0
 .weak
 Flag_FixedPoint_Scale256 = 0
 Flag_FixedPoint_Scale128 = 0
+Flag_Perspective_Project = 0
 .endweak
-.if Flag_FixedPoint_Scale256 | Flag_FixedPoint_Scale128
+.if Flag_FixedPoint_Scale256 | Flag_FixedPoint_Scale128 | Flag_Perspective_Project
 
 fixed_f_low  = zp_param4_low        ; -> fixed_squares_low + fraction
 fixed_f_high = zp_param0_low        ; -> fixed_squares_high + fraction
@@ -484,6 +485,136 @@ fixed_difference .macro
     adc #1                          ; (carry clear)
 +   tax
 .endm
+
+; C64Lib.Perspective.Project(right, down, distance): right and down times
+; 160 / distance. The distance is brought to 128..255 (its top bit set) by
+; shifting it `persp_shift` places down (or up: below 0); persp_inverse has
+; 80 * 256 / that; so a result is value * inverse / 128 shifted down as many.
+.if Flag_Perspective_Project
+persp_distance = zp_param1_low
+persp_shift    = zp_param1_high
+persp_middle   = zp_param2_low          ; the product: persp_low, _middle, _high
+persp_high     = zp_param2_high
+persp_low      = zp_param3_high
+
+Perspective_Project
+    sta persp_distance              ; last argument byte: in A (OpCall.ArgInARoutines)
+    #stack_save_return_adress zp_tmp1_low
+    ldx #0
+    pla
+    beq _near
+-   lsr a
+    ror persp_distance
+    inx
+    tay
+    bne -
+_near
+    lda persp_distance
+    bmi _found
+    bne _double
+    lda #1                          ; 0: nonsense, but no endless loop
+_double
+    dex
+    asl a
+    bpl _double
+_found
+    stx persp_shift
+    tay
+    lda persp_inverse-128,y
+    sta fixed_f_low
+    sta fixed_f_high
+    lda #>fixed_squares_low
+    sta fixed_f_low+1
+    lda #>fixed_squares_high
+    sta fixed_f_high+1
+    #stack_pull_int16 persp_middle
+    jsr Perspective_Scale
+    sta persp_y
+    stx persp_y+1
+    #stack_pull_int16 persp_middle
+    jsr Perspective_Scale
+    sta persp_x
+    stx persp_x+1
+    #stack_return_to_saved_address zp_tmp1_low
+
+; In: the value in persp_middle/_high. Out: A/X.
+Perspective_Scale
+    lda persp_high
+    sta fixed_sign
+    bpl _positive
+    sec
+    lda #0
+    sbc persp_middle
+    sta persp_middle
+    lda #0
+    sbc persp_high
+    sta persp_high
+_positive
+    ldy persp_middle
+    #fixed_difference
+    sec
+    lda (fixed_f_low),y
+    sbc fixed_squares_low,x
+    sta persp_low
+    lda (fixed_f_high),y
+    sbc fixed_squares_high,x
+    sta persp_middle
+    ldy persp_high
+    beq _shift
+    #fixed_difference
+    sec
+    lda (fixed_f_low),y
+    sbc fixed_squares_low,x
+    pha
+    lda (fixed_f_high),y
+    sbc fixed_squares_high,x
+    sta persp_high
+    pla
+    clc
+    adc persp_middle
+    sta persp_middle
+    bcc _shift
+    inc persp_high
+_shift
+    ldx persp_shift                 ; the upper 16 bits are the product / 256
+    dex
+    beq _signed
+    bmi _up
+-   lsr persp_high
+    ror persp_middle
+    dex
+    bne -
+    beq _signed
+_up
+-   asl persp_low
+    rol persp_middle
+    rol persp_high
+    inx
+    bne -
+_signed
+    lda persp_middle
+    ldx persp_high
+    bit fixed_sign
+    bpl +
+    eor #$FF
+    clc
+    adc #1
+    tay
+    txa
+    eor #$FF
+    adc #0
+    tax
+    tya
++   rts
+
+; C# reads these in place (OpCall.LibraryVariables).
+persp_x .word 0
+persp_y .word 0
+persp_inverse
+.for i = 128, i < 256, i = i + 1
+    .byte (80 * 256 + i / 2) / i
+.next
+.endif
 
 .if Flag_FixedPoint_Scale256
 FixedPoint_Scale256
@@ -509,6 +640,7 @@ FixedPoint_Scale128
     sta fixed_f_low
 .endif
 
+.if Flag_FixedPoint_Scale256 | Flag_FixedPoint_Scale128
 FixedPoint_Scale
     #stack_save_return_adress zp_tmp1_low
     #stack_pull_int16 fixed_value
@@ -582,6 +714,7 @@ FixedPoint_Negative
     txa
     pha
     #stack_return_to_saved_address zp_tmp1_low
+.endif
 
     .align 256
 fixed_squares_low

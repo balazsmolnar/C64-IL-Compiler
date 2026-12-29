@@ -6,11 +6,14 @@ namespace C64Lib
     // (64 bytes per frame) and puts them where the VIC can see them --
     // without the program choosing addresses:
     //
-    //  - in a program that uses bitmap graphics, in the RAM underneath the
+    //  - in a program that uses bitmap graphics (one buffer), in the RAM underneath the
     //    I/O area ($D000-$DFFF, 64 frames, costing no program memory) and,
     //    past 64 frames, just below the video matrix (up to 48 more);
     //  - in a text-mode program, in line on a 64-byte boundary (the frames
     //    must then end below $4000).
+    //  - in a double-buffered program (Screen.SwapBuffers), at most 15 frames,
+    //    twice: once in each buffer's VIC bank. Sprite.Frame and Place set
+    //    the pointers of both.
     //
     // For a sheet labelled L:
     //     C64Address.FromLabel("spt_L")   address of its first frame
